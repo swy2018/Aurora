@@ -1,10 +1,10 @@
 {
-  "version": "2.1.0-beta.2",
-  "date": "2026-12-02",
+  "version": "2.1.0-beta.3",
+  "date": "2026-12-03",
   "notes": [
-    "• Windows 卸载仅移除应用；所有账户的配置、任务、模型和作品均保留，避免使用另一管理员账户时清错数据。\n• 修正任务队列暂停、恢复、取消及完成之间的并发更新，维护检查可区分受损的本地版本记录。\n• 乐谱整理可在副本中补全有明确轨尾的音符，提示跳过无时长的音符；修正附点节奏符杠、导出计数及大谱操作。\n• 分轨按实际解码的音轨长度校验；改善设置错误提示、诊断日志读取，以及 Mac 源码中的字幕边界、断点下载、预览和深色主题。\n• 本次提供未签名 Windows x64 安装包与源码。Mac Beta 下载仍为 2.0.2-beta.1；双平台正式版仍为 2.0.1。",
-    "• Windows 解除安裝只移除應用程式，保留所有帳戶的設定、工作、模型與作品，避免跨帳戶清除資料。\n• 修正佇列的暫停、繼續、取消與完成狀態競爭；維護檢查能辨識損壞的本機版本記錄。\n• 樂譜整理可在副本中依軌尾補全音符，提示略過無時長的音符；修正附點節奏符槓、匯出計數與大型樂譜操作。\n• 分軌依解碼後的音軌長度驗證；改善設定錯誤提示、診斷記錄，以及 Mac 原始碼的字幕、續傳、預覽與深色主題。\n• 本輪提供未簽署的 Windows x64 安裝包與原始碼。Mac Beta 仍為 2.0.2-beta.1，兩平台正式版皆為 2.0.1。",
-    "• Windows uninstall removes the application only and preserves every account’s preferences, history, models and work, including when another administrator supplies credentials.\n• Synchronize pause, resume, cancellation and completion in the task queue. Damaged local source records are reported separately in model maintenance.\n• Prepare dangling MIDI notes in a separate arrangement, with counts for closed and skipped notes. Correct dotted-rhythm beams, exported part counts and large-score interactions.\n• Validate stems against decoded audio rather than video length. Improve settings feedback and diagnostic log access; Mac source includes subtitle normalization, resumable downloads, concurrent previews and dark-theme fixes.\n• Unsigned Windows x64 installer and full source. Mac Beta remains 2.0.2-beta.1 pending native acceptance. Stable remains 2.0.1 on both platforms.",
-    "• Windows のアンインストールはアプリのみを削除し、全アカウントの設定・履歴・モデル・作品を保持します。\n• キューの一時停止・再開・キャンセル・完了処理を同期し、破損したローカルのバージョン情報を識別します。\n• MIDI の未終了音をコピー上でトラック末尾まで補完し、長さがない音は件数を表示して除外します。付点リズムの連桁、出力パート数、大きな楽譜の操作を改善しました。\n• 分離結果を動画全体ではなく、復号後の音声長で検証します。設定エラーと診断ログ、Mac ソースの字幕・再開ダウンロード・プレビュー・ダークテーマを改善しました。\n• 未署名の Windows x64 インストーラーとソースを提供します。Mac Beta は実機検証まで 2.0.2-beta.1、両プラットフォームの正式版は 2.0.1 です。"
+    "• 请求取消任务时，界面不再同步等待引擎回调；批处理和关闭窗口也使用异步取消。\n• Windows 工作台加载时若引擎已停止，会明确提示重新打开。\n• Mac 源码修正字幕时间倒退并保留合法重叠；任务进度仅更新对应行。\n• 本次提供未签名的 Windows x64 安装包和源码；Mac Beta 保持 2.0.2-beta.1，正式版保持 2.0.1。",
+    "• 取消工作時介面不再同步等待引擎回呼；批次處理與關閉視窗也採用非同步取消。\n• Windows 工作台載入時若引擎已停止，會提示重新開啟。\n• Mac 原始碼修正字幕時間倒退並保留合法重疊；工作進度僅更新對應列。\n• 提供未簽署的 Windows x64 安裝程式與原始碼；Mac Beta 維持 2.0.2-beta.1，正式版維持 2.0.1。",
+    "• Canceling a task no longer makes the interface wait synchronously for engine callbacks, including during batch cancellation and window close.\n• Windows explains when an engine stops before its workbench is ready.\n• Mac source keeps subtitle start times ordered without suppressing overlapping speech and updates task progress in place.\n• Unsigned Windows x64 installer and full source. Mac Beta remains 2.0.2-beta.1; Stable remains 2.0.1.",
+    "• タスクのキャンセル時、エンジンの応答待ちで画面操作が止まらないようにしました。一括キャンセルとウィンドウ終了にも対応します。\n• Windows で起動中のエンジンが停止した場合、ワークベンチの再起動を案内します。\n• Mac 版のソースでは、字幕の重なりを保ったまま開始時刻の逆転を補正し、進捗表示は該当行のみ更新します。\n• 未署名の Windows x64 インストーラーとソースを提供します。Mac Beta は 2.0.2-beta.1、正式版は 2.0.1 のままです。"
   ]
 }

@@ -167,7 +167,7 @@ try
     var task = workspace.Queue.Create(project.Id, "cancellation fixture", "voice", wave, "test-engine");
     var started = new TaskCompletionSource();
     var running = workspace.Queue.RunAsync(task, async (_, token) => { started.SetResult(); await Task.Delay(10000, token); return new OperationResult(true, "unexpected"); });
-    await started.Task; workspace.Queue.Cancel(task.Id); await running;
+    await started.Task; await workspace.Queue.CancelAsync(task.Id); await running;
     Check(task.Status == AuroraTaskStates.Canceled && task.OutputFiles.Count == 0, "cancel clears active work without reporting success");
     workspace.Queue.Pause();
     var pausedTask = workspace.Queue.Create(project.Id, "paused fixture", "transcription", wave, "test");
@@ -291,6 +291,8 @@ try
         await Reject(() => runtime.RunAsync("/bin/sh", ["-c", "exit 7"], new Progress<string>(), CancellationToken.None), "nonzero engine exits are failures");
         }
         else Console.WriteLine("SKIP: native Unix environment, process-tree cancellation and exit-code checks require macOS.");
+        using (var disposed = new Process()) { disposed.Dispose(); runtime.Stop(disposed); }
+        Check(typeof(InvalidOperationException).IsAssignableFrom(typeof(ObjectDisposedException)), "review #2 false positive: disposed process is covered by the existing exception handler");
         await Reject(() => runtime.ManageAsync("../../outside", "uninstall", new Progress<string>(), CancellationToken.None), "maintenance rejects models outside the catalog");
     }
     Console.WriteLine($"{count} checks passed. No model downloads or inference were performed.");

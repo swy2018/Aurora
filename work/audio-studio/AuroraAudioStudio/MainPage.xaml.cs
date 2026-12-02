@@ -235,7 +235,12 @@ public sealed partial class MainPage : Page
             }
 
             SetStatus("正在载入 " + item.Content + " 工作台…");
-            await NavigateWorkbenchAsync(result.Url, backend.WorkbenchReadyScript(launchFeature), startup.Token);
+            if (backend.WorkbenchReadyScript(launchFeature) is not { } readyScript)
+            {
+                ShowWorkbenchFailure(localization.Get("workbenchStoppedBeforeReady"));
+                return;
+            }
+            await NavigateWorkbenchAsync(result.Url, readyScript, startup.Token);
             if (launchedPid is int readyPid) connectedWorkbench = (launchFeature, modelId, readyPid);
             if (ReferenceEquals(workbenchStartupCancellation, startup)) SetStatus("已连接 " + item.Content);
         }
@@ -737,12 +742,12 @@ public sealed partial class MainPage : Page
         }
         catch (OperationCanceledException)
         {
-            foreach (var id in batchTaskIds.ToArray()) taskQueue.Cancel(id);
+            await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync));
             FooterStatus.Text = localization.Translate("任务已安全取消。");
         }
         catch (Exception ex)
         {
-            foreach (var id in batchTaskIds.ToArray()) taskQueue.Cancel(id);
+            await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync));
             FooterStatus.Text = ex.Message;
         }
         finally
@@ -758,11 +763,11 @@ public sealed partial class MainPage : Page
         }
     }
 
-    private void CancelBatchButton_Click(object sender, RoutedEventArgs e)
+    private async void CancelBatchButton_Click(object sender, RoutedEventArgs e) => await RunUiActionAsync(async () =>
     {
-        utilityBatchCancellation?.Cancel();
-        foreach (var id in batchTaskIds.ToArray()) taskQueue.Cancel(id);
-    }
+        var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
+        await Task.WhenAll(batchTaskIds.ToArray().Select(taskQueue.CancelAsync).Append(batch));
+    });
 
     private void RefreshModels()
     {
@@ -1616,7 +1621,7 @@ public sealed partial class MainPage : Page
         SafeModeToggle.IsOn = settings.Current.SafeMode;
         AutoReleaseToggle.IsOn = false;
     }
-    private void SafeModeToggle_Toggled(object sender, RoutedEventArgs e)
+    private async void SafeModeToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || syncingSafeMode || settings.Current.SafeMode == SafeModeToggle.IsOn) return;
         if (!settings.TrySetSafeMode(SafeModeToggle.IsOn, out var error))
@@ -1627,7 +1632,13 @@ public sealed partial class MainPage : Page
             SetStatus(error);
             return;
         }
-        if (settings.Current.SafeMode) { utilityBatchCancellation?.Cancel(); taskQueue.CancelAll(); workbenchStartupCancellation?.Cancel(); backend.StopAll(); }
+        if (settings.Current.SafeMode)
+        {
+            var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
+            var queued = taskQueue.CancelAllAsync();
+            workbenchStartupCancellation?.Cancel(); backend.StopAll();
+            await RunUiActionAsync(() => Task.WhenAll(batch, queued));
+        }
         UpdateUtilityRunState();
         SetStatus(settings.Current.SafeMode ? "安全模式已启用。" : "安全模式已关闭，创作引擎可以启动。 ");
     }
@@ -1696,7 +1707,7 @@ public sealed partial class MainPage : Page
             taskQueue.CancelWorkbench(workbenchTask.WorkbenchPid, workbenchTask.WorkbenchInstance);
             return;
         }
-        taskQueue.Cancel(id);
+        await taskQueue.CancelAsync(id);
         SetStatus("已请求安全取消任务。 ");
     });
 
@@ -1911,15 +1922,16 @@ public sealed partial class MainPage : Page
         DispatcherQueue.TryEnqueue(() => LocalizeTree(target));
         LocalizeAfterLayout(target);
     }
-    public void Shutdown()
+    public Task ShutdownAsync()
     {
         SaveUtilityDraft();
         activityWatcher?.Dispose();
         resultWatcher?.Dispose();
         inputInspection?.Cancel();
-        utilityBatchCancellation?.Cancel();
+        var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
         workbenchStartupCancellation?.Cancel();
-        taskQueue.CancelAll();
+        var queued = taskQueue.CancelAllAsync();
         backend.StopAll();
+        return Task.WhenAll(batch, queued);
     }
 }

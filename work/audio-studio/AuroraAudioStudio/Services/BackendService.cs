@@ -764,7 +764,7 @@ public sealed class BackendService(SettingsService settings)
         return process;
     }
 
-    public string WorkbenchReadyScript(string key) => WorkbenchReadiness.DomScript(workbenchInstances[key]);
+    public string? WorkbenchReadyScript(string key) => workbenchInstances.TryGetValue(key, out var instance) ? WorkbenchReadiness.DomScript(instance) : null;
 
     private static ProcessStartInfo Hidden(string fileName, string workingDirectory) => new()
     {

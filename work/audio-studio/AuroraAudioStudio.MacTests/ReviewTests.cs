@@ -16,7 +16,7 @@ internal static class ReviewTests
         check(!workspace.TrySaveSettings(changed, true, out _) && !Directory.Exists(changed.OutputRoot), "active workbench blocks storage changes before directories are created");
         var task = workspace.Queue.Create("p", "pending", "subtitles", "source", "whisper-small");
         check(!workspace.TrySaveSettings(changed, false, out _), "queued work also protects runtime settings");
-        workspace.Queue.Cancel(task.Id);
+        await workspace.Queue.CancelAsync(task.Id);
         check(workspace.TrySaveSettings(changed, false, out _), "idle storage settings remain editable");
         var bad = Path.Combine(root, "invalid-project.arr"); await File.WriteAllTextAsync(bad, "{\"Feature\":\"music\",\"Artifacts\":null}");
         await reject(async () => { await workspace.ImportProjectAsync(bad); }, "invalid import is rejected before persisting in the library");

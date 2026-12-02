@@ -53,11 +53,27 @@ public sealed partial class MainWindow : Window
             normalWidth = Math.Max(960, AppWindow.Size.Width);
             normalHeight = Math.Max(640, AppWindow.Size.Height);
         };
-        Closed += (_, _) =>
+        Task? shutdown = null;
+        var readyToClose = false;
+        AppWindow.Closing += async (_, e) =>
+        {
+            if (readyToClose || RootFrame.Content is not MainPage page) return;
+            if (shutdown is not null) { e.Cancel = true; return; }
+            RootFrame.IsEnabled = false;
+            shutdown = page.ShutdownAsync();
+            if (shutdown.IsCompletedSuccessfully) { readyToClose = true; return; }
+            e.Cancel = true;
+            try { await shutdown; }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
+            readyToClose = true;
+            DispatcherQueue.TryEnqueue(Close);
+        };
+        Closed += async (_, _) =>
         {
             var maximized = AppWindow.Presenter is OverlappedPresenter current && current.State == OverlappedPresenterState.Maximized;
             windowState.Save(new WindowState(normalWidth, normalHeight, maximized));
-            (RootFrame.Content as MainPage)?.Shutdown();
+            if (shutdown is null && RootFrame.Content is MainPage page)
+                try { await page.ShutdownAsync(); } catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
         };
     }
 

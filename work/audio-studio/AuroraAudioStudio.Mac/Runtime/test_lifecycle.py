@@ -227,6 +227,23 @@ class LifecycleTests(unittest.TestCase):
         self.assertIsNone(normalized_segment(1, 1, "noise"))
         self.assertEqual(normalized_segment(1, 1.0001, "a\n\nb"), dict(start=1.0, end=1.001, text="a b"))
 
+    def test_reverse_and_overlapping_subtitles_match_json(self):
+        from utility import normalized_segment, save_subtitles
+        rows = [normalized_segment(*s) for s in [(1, 1.5, "first"), (.999, 1.8, "second"), (1.2, 2, "overlap")]]
+        save_subtitles(self.root, Path("clip.wav"), "en", rows)
+        segments = json.loads((self.root / "clip.json").read_text("utf-8"))["segments"]
+        self.assertEqual([s["start"] for s in segments], [1.0, 1.0, 1.2])
+        self.assertEqual([s["end"] for s in segments], [1.5, 1.8, 2.0])
+        self.assertEqual([s["text"] for s in segments], ["first", "second", "overlap"])
+        self.assertIn("00:00:01,000 --> 00:00:01,800", (self.root / "clip.srt").read_text("utf-8"))
+
+    def test_subtitle_large_inversion_preserves_original_times(self):
+        from utility import normalized_segment, save_subtitles
+        rows = [normalized_segment(*s) for s in [(5, 7, "late"), (1, 6, "early")]]
+        save_subtitles(self.root, Path("clip.wav"), "en", rows)
+        segments = json.loads((self.root / "clip.json").read_text("utf-8"))["segments"]
+        self.assertEqual([(s["text"], s["start"], s["end"]) for s in segments], [("early", 1, 6), ("late", 5, 7)])
+
     def test_uninstall_preserves_results(self):
         d.download(self.root,"unit-model")
         result = self.root/"output.wav"; result.write_bytes(b"user result")

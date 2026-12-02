@@ -43,6 +43,18 @@ def normalized_segment(start, end, text):
 
 
 def save_subtitles(output, source, language, rows):
+    # Keep transcript order for a one-millisecond rounding reversal, not by
+    # pushing overlapping cues past the previous end. Larger inversions retain
+    # their recorded times and are stably reordered for a valid SRT timeline.
+    previous_ms = 0
+    for row in rows:
+        start_ms = round(row["start"] * 1000)
+        if start_ms == previous_ms - 1:
+            start_ms = previous_ms
+            row["start"] = start_ms / 1000
+            row["end"] = max(round(row["end"] * 1000), start_ms + 1) / 1000
+        previous_ms = start_ms
+    rows = sorted(rows, key=lambda row: row["start"])
     target = output / (source.stem + ".srt")
     text = "\n\n".join(f"{i}\n{timestamp(s['start'])} --> {timestamp(s['end'])}\n{s['text']}" for i, s in enumerate(rows, 1))
     target.write_text(text + ("\n" if rows else ""), encoding="utf-8")

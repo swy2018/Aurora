@@ -39,7 +39,7 @@ internal static class FunctionRegression
         queue.Pause();
         var paused = queue.RunAsync(task, (_, _) => throw new Exception("paused work must not run"));
         Check(queue.HasPendingOperations, "paused retry still blocks storage changes");
-        queue.Cancel(task.Id);
+        await queue.CancelAsync(task.Id);
         await paused;
         Check(!queue.HasPendingOperations, "canceling paused retry releases its operation guard");
 
@@ -54,6 +54,7 @@ internal static class FunctionRegression
         Check(!WorkbenchReadiness.IsReady(config.Replace("\"backend_fn\":true", "\"backend_fn\":false"), "this-launch"), "unwired audio controls do not count as a workbench");
         Check(!WorkbenchReadiness.IsReady("<html>empty</html>", "this-launch"), "ordinary HTML is not a workbench config");
         var backend = new BackendService(settings);
+        Check(backend.WorkbenchReadyScript("voice") is null, "stopped workbench has no readiness script and does not throw");
         foreach (var (body, expected) in new[] { (config, true), ("<html>empty</html>", false), (config.Replace("this-launch", "old-launch"), false) })
             Check(await ProbeReadinessAsync(backend, body) == expected, "HTTP readiness matches instance and controls: " + expected);
 
@@ -94,6 +95,9 @@ internal static class FunctionRegression
         while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio/MainPage.xaml.cs"))) repo = repo.Parent;
         if (repo is null) throw new DirectoryNotFoundException("Run functional regressions from the repository.");
         var main = File.ReadAllText(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio/MainPage.xaml.cs"));
+        var macPage = File.ReadAllText(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio.Mac/MainWindow.cs"));
+        var progressHandler = macPage.Split('\n').Single(line => line.Contains("workspace.Queue.ProgressChanged +="));
+        Check(progressHandler.Contains("UpdateTaskProgress(task)") && !progressHandler.Contains("RenderPage()"), "Mac task-progress notification updates its existing row without replacing the page");
         var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(repo.FullName, "work/audio-studio/AuroraAudioStudio/MainPage.xaml"));
         var save = main[main.IndexOf("private void SaveSettingsButton_Click")..main.IndexOf("private void LanguagePicker_SelectionChanged")];
         Check(new[] { "updateFlow.IsRunning", "modelBatchUpdating", "taskQueue.HasPendingOperations", "x.CanCancel", "workbenchStartupCancellation" }.All(save.Contains), "UI contract: storage changes include maintenance startup and queued tasks");

@@ -7,7 +7,7 @@ public sealed class TaskQueueService
 {
     private readonly SettingsService settings;
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly Dictionary<string, CancellationTokenSource> cancellations = [];
+    private readonly Dictionary<string, (CancellationTokenSource Source, Task? Callbacks)> cancellations = [];
     private readonly object stateGate = new();
     private TaskCompletionSource pauseSignal = CompletedSignal();
     private readonly JsonSerializerOptions json = new() { WriteIndented = true };
@@ -87,7 +87,7 @@ public sealed class TaskQueueService
                 task.Stage = "Queued";
                 task.Message = "";
             }
-            cancellations[task.Id] = cancellation;
+            cancellations[task.Id] = (cancellation, null);
         }
         try
         {
@@ -137,8 +137,22 @@ public sealed class TaskQueueService
         }
         finally
         {
-            lock (stateGate) cancellations.Remove(task.Id);
-            if (acquired) gate.Release();
+            Task? draining;
+            lock (stateGate)
+            {
+                draining = cancellations[task.Id].Callbacks;
+                if (draining is null) cancellations.Remove(task.Id);
+            }
+            try
+            {
+                // Keep the token source alive while its callbacks run, without blocking the UI.
+                if (draining is not null) await draining.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (draining is not null) lock (stateGate) cancellations.Remove(task.Id);
+                if (acquired) gate.Release();
+            }
         }
     }
 
@@ -182,7 +196,7 @@ public sealed class TaskQueueService
     {
         lock (stateGate)
         {
-            if (!cancellations.TryGetValue(task.Id, out var current) || !ReferenceEquals(current, attempt) || attempt.IsCancellationRequested) return;
+            if (!cancellations.TryGetValue(task.Id, out var current) || !ReferenceEquals(current.Source, attempt) || attempt.IsCancellationRequested) return;
             if (task.Status is not (AuroraTaskStates.Running or AuroraTaskStates.Preparing)) return;
             if (value.Percentage is { } percentage) task.Progress = Math.Clamp(percentage, Math.Min(task.Progress, .99), .99);
             if (!string.IsNullOrWhiteSpace(value.Stage)) task.Stage = value.Stage;
@@ -205,26 +219,32 @@ public sealed class TaskQueueService
         ProgressChanged?.Invoke(this, task);
     }
 
-    public void Cancel(string id)
+    public Task CancelAsync(string id)
     {
         Task callbacks = Task.CompletedTask;
         bool changed = false;
         lock (stateGate)
         {
-            if (cancellations.TryGetValue(id, out var cancellation)) callbacks = cancellation.CancelAsync();
+            if (cancellations.TryGetValue(id, out var attempt))
+            {
+                callbacks = attempt.Callbacks ?? attempt.Source.CancelAsync();
+                cancellations[id] = (attempt.Source, callbacks);
+            }
             var task = items.FirstOrDefault(x => x.Id == id);
             if (task is not null && task.CanCancel && (task.WorkbenchInstance.Length > 0 || task.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Interrupted))
             {
                 task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; TrimAndSave(); changed = true;
             }
         }
-        callbacks.GetAwaiter().GetResult();
         if (changed) NotifyChanged();
+        return callbacks;
     }
 
-    public void CancelAll()
+    public Task CancelAllAsync()
     {
-        foreach (var task in Items.Where(x => x.CanCancel)) Cancel(task.Id);
+        string[] ids;
+        lock (stateGate) ids = items.Where(x => x.CanCancel).Select(x => x.Id).Union(cancellations.Keys).ToArray();
+        return Task.WhenAll(ids.Select(CancelAsync));
     }
 
     public void RegisterCompleted(AuroraTaskRecord task, IReadOnlyList<string> outputs)

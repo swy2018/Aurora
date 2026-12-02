@@ -74,8 +74,8 @@ for (var i = 0; i < 25; i++) queue.Create("project", "queued " + i, "subtitles",
 Check(queue.Items.Count == 26 && queue.Items.Any(x => x.Id == waiting.Id), "active tasks never trimmed by history limit");
 var complete = new AuroraTaskRecord { Status = AuroraTaskStates.Completed, Progress = 1, Stage = "complete" };
 using var reportAttempt = new CancellationTokenSource();
-var attempts = (Dictionary<string, CancellationTokenSource>)typeof(TaskQueueService).GetField("cancellations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(queue)!;
-attempts[complete.Id] = reportAttempt;
+var attempts = (Dictionary<string, (CancellationTokenSource Source, Task? Callbacks)>)typeof(TaskQueueService).GetField("cancellations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(queue)!;
+attempts[complete.Id] = (reportAttempt, null);
 typeof(TaskQueueService).GetMethod("Report", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(queue, [complete, reportAttempt, new TaskExecutionProgress(.7, "stale")]);
 Check(complete.Progress == 1 && complete.Stage == "complete", "late progress cannot mutate a completed task");
 attempts.Remove(complete.Id);
@@ -90,7 +90,7 @@ settings.Current.SafeMode = false;
 queue.Pause();
 var canceled = queue.Create("p", "cancel while paused", "subtitles", "sample.wav", "whisper-small");
 var pending = queue.RunAsync(canceled, (_, _) => { called = true; return Task.FromResult(new OperationResult(true, "unexpected")); });
-queue.Cancel(canceled.Id);
+await queue.CancelAsync(canceled.Id);
 Check(!(await pending).Success && canceled.Status == AuroraTaskStates.Canceled && !called, "cancel paused task never runs delegate");
 queue.Resume();
 var outputs = new[] { Path.Combine(root, "only-this.mid") };
@@ -145,7 +145,7 @@ var rejectedTimeline = false; try { ArtifactValidator.Validate(Path.Combine(root
 Check(rejectedTimeline, "subtitle edits reject reversed timestamps");
 var progressTask = new AuroraTaskRecord { Status = AuroraTaskStates.Running };
 var changes = 0; queue.Changed += (_, _) => changes++;
-attempts[progressTask.Id] = reportAttempt;
+attempts[progressTask.Id] = (reportAttempt, null);
 for (var i = 0; i < 1000; i++) typeof(TaskQueueService).GetMethod("Report", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(queue, [progressTask, reportAttempt, new TaskExecutionProgress(.3, "progress")]);
 Check(changes == 0 && progressTask.Stage == "progress", "frequent progress does not rebuild the task and project lists");
 attempts.Remove(progressTask.Id);

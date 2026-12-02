@@ -16,6 +16,15 @@ namespace AuroraAudioStudio.Mac;
 
 public sealed partial class MainWindow
 {
+    private readonly Dictionary<string, (TextBlock Stage, ProgressBar? Bar)> taskProgressRows = new();
+
+    private void UpdateTaskProgress(AuroraTaskRecord task)
+    {
+        if (!taskProgressRows.TryGetValue(task.Id, out var row) || !task.CanCancel) return;
+        row.Stage.Text = L(task.Stage);
+        if (row.Bar is not null) row.Bar.Value = task.Progress;
+    }
+
     private Control TasksPage()
     {
         var content = VStack();
@@ -32,8 +41,11 @@ public sealed partial class MainWindow
                 "failed" => "taskFailed", "canceled" => "taskCanceled", _ => "taskInterrupted"
             };
             var item = VStack(Txt(task.Title, 16, true), Txt(text[stateKey] + "  ·  " + task.CreatedDisplay));
-            if (task.Status == "running") item.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = task.Progress });
-            item.Children.Add(Txt(task.Status is "running" or "preparing" or "waiting" ? L(task.Stage) : string.Join(" · ", new[] { task.Stage, task.Message }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Select(L)), 12));
+            var bar = task.Status == "running" ? new ProgressBar { Minimum = 0, Maximum = 1, Value = task.Progress } : null;
+            if (bar is not null) item.Children.Add(bar);
+            var stage = Txt(task.Status is "running" or "preparing" or "waiting" ? L(task.Stage) : string.Join(" · ", new[] { task.Stage, task.Message }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Select(L)), 12);
+            item.Children.Add(stage);
+            if (task.CanCancel) taskProgressRows[task.Id] = (stage, bar);
             var taskActions = Row();
             var directory = Directory.Exists(task.OutputPath) ? task.OutputPath : Path.GetDirectoryName(File.Exists(task.OutputPath) ? task.OutputPath : task.InputPath);
             var openFolder = ActionButton(text["openFolder"], () => OpenPathAsync(directory!));
@@ -49,7 +61,7 @@ public sealed partial class MainWindow
                 if (!result.Success) status.Text = workspace.Localization.Translate(result.Message);
                 RenderPage();
             }));
-            if (task.CanCancel) taskActions.Children.Add(ActionButton(workspace.Localization.Translate("取消"), () => { workspace.Queue.Cancel(task.Id); RenderPage(); return Task.CompletedTask; }));
+            if (task.CanCancel) taskActions.Children.Add(ActionButton(workspace.Localization.Translate("取消"), () => workspace.Queue.CancelAsync(task.Id)));
             if (taskActions.Children.Count > 0) item.Children.Add(taskActions);
             content.Children.Add(Panel(item));
         }

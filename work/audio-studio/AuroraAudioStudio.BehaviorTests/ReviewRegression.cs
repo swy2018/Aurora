@@ -56,7 +56,7 @@ internal static class ReviewRegression
 
         var queue = new TaskQueueService(settings);
         var canceled = queue.Create(project.Id, "explicit retry", "subtitles", "fixture.wav", "whisper-small");
-        queue.Cancel(canceled.Id);
+        await queue.CancelAsync(canceled.Id);
         var calls = 0;
         Task<OperationResult> Work(IProgress<TaskExecutionProgress> _, CancellationToken token) { calls++; return Task.FromResult(new OperationResult(true, "ok")); }
         await queue.RunAsync(canceled, Work);

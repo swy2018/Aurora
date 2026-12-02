@@ -89,15 +89,27 @@ public sealed partial class MainWindow : Window
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         saveTimer.Tick += (_, _) => { try { workspace.SaveDrafts(); } catch (Exception ex) { status.Text = text["error"] + ": " + ex.Message; } };
         saveTimer.Start();
-        Closing += (_, e) =>
+        Task? closeCancellation = null;
+        bool readyToClose = false;
+        Closing += async (_, e) =>
         {
-            if (closeWithoutSaving) return;
-            try { workspace.SaveDrafts(); }
+            if (readyToClose) return;
+            if (closeCancellation is not null) { e.Cancel = true; return; }
+            try { if (!closeWithoutSaving) workspace.SaveDrafts(); }
             catch (Exception ex)
             {
                 e.Cancel = true;
                 if (!closeDecisionPending) _ = ConfirmCloseWithoutSavingAsync(ex.Message);
+                return;
             }
+            closeCancellation = workspace.Queue.CancelAllAsync();
+            if (closeCancellation.IsCompletedSuccessfully) { readyToClose = true; return; }
+            e.Cancel = true;
+            IsEnabled = false;
+            try { await closeCancellation; }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
+            readyToClose = true;
+            Dispatcher.UIThread.Post(Close);
         };
         KeyDown += (_, e) =>
         {
@@ -105,9 +117,9 @@ public sealed partial class MainWindow : Window
             { e.Handled = true; _ = SafeAsync(async () => { await workspace.SaveProjectAsync(workspace.Drafts[current]); status.Text = text["saved"]; }); }
         };
         InitializeReceiptWatcher();
-        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); workspace.Queue.CancelAll(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
+        Closed += (_, _) => { saveTimer.Stop(); receiptWatcher?.Dispose(); modelOperation?.Cancel(); workspace.Runtime.Dispose(); webServer?.Dispose(); utilityPreviewServer?.Dispose(); foreach (var studio in modelStudios.Values) studio.Dispose(); modelFontServer?.Dispose(); };
         workspace.Queue.Changed += (_, _) => Dispatcher.UIThread.Post(() => { if (current is "tasks" or "home") RenderPage(); });
-        workspace.Queue.ProgressChanged += (_, task) => Dispatcher.UIThread.Post(() => { status.Text = task.Title + " · " + task.Stage + " · " + task.ProgressDisplay; if (current == "tasks") RenderPage(); });
+        workspace.Queue.ProgressChanged += (_, task) => Dispatcher.UIThread.Post(() => { status.Text = task.Title + " · " + task.Stage + " · " + task.ProgressDisplay; if (current == "tasks") UpdateTaskProgress(task); });
         ApplyLanguage();
         Opened += async (_, _) => { await SafeAsync(ImportWorkbenchResultsAsync); await SafeAsync(ShowPreviousAppUpdateAsync); await SafeAsync(DailyAppUpdateAsync); if (workspace.Settings.Current.AutoCheckModelUpdates) await SafeAsync(() => ModelBatchAsync("updates")); };
     }
@@ -162,6 +174,7 @@ public sealed partial class MainWindow : Window
 
     private void RenderPage()
     {
+        taskProgressRows.Clear();
         modelProgressLabel = null;
         RefreshStorageBanner();
         title.Text = current == "workbench" ? text["workbenchCheck"] : text[current];
