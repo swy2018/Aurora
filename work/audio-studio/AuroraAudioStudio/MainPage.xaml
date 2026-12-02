@@ -56,10 +56,10 @@
                             </StackPanel>
                         </InfoBar>
                     </StackPanel>
-                    <Border x:Name="LocalModeBadge" Grid.Column="1" Padding="10,6" CornerRadius="8" Background="#E4F3ED" VerticalAlignment="Center">
+                    <Border x:Name="LocalModeBadge" Grid.Column="1" Padding="10,6" CornerRadius="8" Background="{ThemeResource AuroraPaneBrush}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Ellipse Width="7" Height="7" Fill="#267D63" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ModeLabel" Text="本地创作" Foreground="#205F4D" FontWeight="SemiBold" />
+                            <Ellipse Width="7" Height="7" Fill="{ThemeResource AuroraAccentBrush}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ModeLabel" Text="本地创作" Foreground="{ThemeResource AuroraTextBrush}" FontWeight="SemiBold" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -449,6 +449,7 @@
                         <ToggleSwitch x:Name="ModelAutoUpdateToggle" ui:LocalizedText.HeaderKey="启动时检查模型更新" ui:LocalizedText.OnKey="toggleOn" ui:LocalizedText.OffKey="toggleOff"/>
                         <ToggleSwitch x:Name="ConfirmLargeToggle" ui:LocalizedText.HeaderKey="下载大型模型前始终确认" ui:LocalizedText.OnKey="toggleOn" ui:LocalizedText.OffKey="toggleOff"/>
                         <ToggleSwitch x:Name="AutoReleaseSettingsToggle" IsEnabled="False" ui:LocalizedText.OffKey="自动释放暂不支持，请手动结束引擎" ui:LocalizedText.HeaderKey="任务完成后自动释放显存"/>
+                        <InfoBar x:Name="SettingsSaveError" Severity="Error" IsOpen="False" IsClosable="True"/>
                         <Button x:Name="SaveSettingsButton" ui:LocalizedText.Key="保存设置" Click="SaveSettingsButton_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left"/>
                     </StackPanel></ScrollViewer>
 

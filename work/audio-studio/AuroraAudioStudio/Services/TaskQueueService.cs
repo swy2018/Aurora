@@ -12,12 +12,14 @@ public sealed class TaskQueueService
     private TaskCompletionSource pauseSignal = CompletedSignal();
     private readonly JsonSerializerOptions json = new() { WriteIndented = true };
     private DateTimeOffset lastProgressSave = DateTimeOffset.MinValue;
-    public List<AuroraTaskRecord> Items { get; private set; } = [];
+    private List<AuroraTaskRecord> items = [];
+    public List<AuroraTaskRecord> Items { get { lock (stateGate) return items.ToList(); } }
     public event EventHandler? Changed;
     public event EventHandler<AuroraTaskRecord>? ProgressChanged;
     private DateTimeOffset lastProgressNotification = DateTimeOffset.MinValue;
     private bool unreadState;
-    public bool IsPaused { get; private set; }
+    private bool paused;
+    public bool IsPaused { get { lock (stateGate) return paused; } }
     public string? StorageWarning { get; private set; }
     public bool HasPendingOperations { get { lock (stateGate) return cancellations.Count != 0; } }
     private string StatePath => Path.Combine(settings.AppDataRoot, "tasks.json");
@@ -50,14 +52,15 @@ public sealed class TaskQueueService
             Preset = preset,
             SourceLanguage = sourceLanguage,
             TrackMode = trackMode,
-            QueueOrder = Items.Count(x => x.Status == AuroraTaskStates.Waiting),
             LogPath = Path.Combine(logFolder, $"task-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.log")
         };
         lock (stateGate)
         {
-            Items.Insert(0, task);
-            if (!SaveChanged()) { Items.Remove(task); throw new IOException(StorageWarning); }
+            task.QueueOrder = items.Count(x => x.Status == AuroraTaskStates.Waiting);
+            items.Insert(0, task);
+            if (!TrimAndSave()) { items.Remove(task); throw new IOException(StorageWarning); }
         }
+        NotifyChanged();
         return task;
     }
 
@@ -92,22 +95,22 @@ public sealed class TaskQueueService
                 return new OperationResult(false, "任务已取消。", task.LogPath);
             EnsureWritable();
             if (settings.Current.SafeMode) throw new InvalidOperationException("安全模式已启用，无法执行或重试任务。");
-            task.Status = AuroraTaskStates.Waiting; task.Stage = IsPaused ? "队列已暂停" : "等待本地引擎"; SaveChanged();
+            Change(() => { cancellation.Token.ThrowIfCancellationRequested(); task.Status = AuroraTaskStates.Waiting; task.Stage = paused ? "队列已暂停" : "等待本地引擎"; });
             await WaitUntilResumedAsync(cancellation.Token);
             await gate.WaitAsync(cancellation.Token);
             acquired = true;
             await WaitUntilResumedAsync(cancellation.Token);
             if (settings.Current.SafeMode) throw new InvalidOperationException("安全模式已启用，无法执行或重试任务。");
             EnsureWritable();
-            task.Status = AuroraTaskStates.Preparing; task.Stage = "正在准备模型与工作区"; task.StartedAt = DateTimeOffset.Now; task.Progress = .02; SaveChanged();
+            Change(() => { cancellation.Token.ThrowIfCancellationRequested(); task.Status = AuroraTaskStates.Preparing; task.Stage = "正在准备模型与工作区"; task.StartedAt = DateTimeOffset.Now; task.Progress = .02; });
             cancellation.Token.ThrowIfCancellationRequested();
-            task.Status = AuroraTaskStates.Running; task.Stage = "正在本机处理"; task.Progress = .03;
-            if (!SaveChanged()) throw new IOException(StorageWarning);
+            if (!Change(() => { cancellation.Token.ThrowIfCancellationRequested(); task.Status = AuroraTaskStates.Running; task.Stage = "正在本机处理"; task.Progress = .03; })) throw new IOException(StorageWarning);
             var progress = new Progress<TaskExecutionProgress>(value => Report(task, cancellation, value));
             var result = await work(progress, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             lock (stateGate)
             {
+                cancellation.Token.ThrowIfCancellationRequested();
                 task.Status = result.Success ? AuroraTaskStates.Completed : AuroraTaskStates.Failed;
                 task.Progress = result.Success ? 1 : task.Progress;
                 task.Stage = result.Success ? "处理完成" : "需要处理";
@@ -117,18 +120,19 @@ public sealed class TaskQueueService
                 task.Device = result.Device ?? "";
                 task.InputInfo = result.InputInfo;
                 task.CompletedAt = DateTimeOffset.Now;
-                SaveChanged();
+                TrimAndSave();
             }
+            NotifyChanged();
             return StorageWarning is null ? result : result with { Message = result.Message + "\n" + StorageWarning };
         }
         catch (OperationCanceledException)
         {
-            task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; SaveChanged();
+            Change(() => { task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; });
             return new OperationResult(false, "任务已安全取消。", task.LogPath);
         }
         catch (Exception ex)
         {
-            task.Status = AuroraTaskStates.Failed; task.Stage = "需要处理"; task.Message = ex.Message; task.CompletedAt = DateTimeOffset.Now; SaveChanged();
+            Change(() => { task.Status = AuroraTaskStates.Failed; task.Stage = "需要处理"; task.Message = ex.Message; task.CompletedAt = DateTimeOffset.Now; });
             return new OperationResult(false, ex.Message, task.LogPath);
         }
         finally
@@ -140,91 +144,113 @@ public sealed class TaskQueueService
 
     public void Pause()
     {
-        if (IsPaused) return;
-        IsPaused = true;
-        pauseSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        foreach (var task in Items.Where(x => x.Status == AuroraTaskStates.Waiting)) task.Stage = "队列已暂停";
-        SaveChanged();
+        lock (stateGate)
+        {
+            if (paused) return;
+            paused = true;
+            pauseSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            foreach (var task in items.Where(x => x.Status == AuroraTaskStates.Waiting)) task.Stage = "队列已暂停";
+            TrimAndSave();
+        }
+        NotifyChanged();
     }
 
     public void Resume()
     {
-        if (!IsPaused) return;
-        IsPaused = false;
-        pauseSignal.TrySetResult();
-        foreach (var task in Items.Where(x => x.Status == AuroraTaskStates.Waiting)) task.Stage = "等待本地引擎";
-        SaveChanged();
+        lock (stateGate)
+        {
+            if (!paused) return;
+            paused = false;
+            pauseSignal.TrySetResult();
+            foreach (var task in items.Where(x => x.Status == AuroraTaskStates.Waiting)) task.Stage = "等待本地引擎";
+            TrimAndSave();
+        }
+        NotifyChanged();
     }
 
     private async Task WaitUntilResumedAsync(CancellationToken token)
     {
-        while (IsPaused) await pauseSignal.Task.WaitAsync(token);
+        while (true)
+        {
+            Task signal;
+            lock (stateGate) { if (!paused) return; signal = pauseSignal.Task; }
+            await signal.WaitAsync(token);
+        }
     }
 
     private void Report(AuroraTaskRecord task, CancellationTokenSource attempt, TaskExecutionProgress value)
     {
         lock (stateGate)
         {
-        if (!cancellations.TryGetValue(task.Id, out var current) || !ReferenceEquals(current, attempt) || attempt.IsCancellationRequested) return;
-        if (task.Status is not (AuroraTaskStates.Running or AuroraTaskStates.Preparing)) return;
-        if (value.Percentage is { } percentage) task.Progress = Math.Clamp(percentage, Math.Min(task.Progress, .99), .99);
-        if (!string.IsNullOrWhiteSpace(value.Stage)) task.Stage = value.Stage;
-        if (!string.IsNullOrWhiteSpace(value.LogLine))
-        {
-            task.Message = value.LogLine.Length > 240 ? value.LogLine[..240] : value.LogLine;
-            if (!string.IsNullOrWhiteSpace(task.LogPath))
+            if (!cancellations.TryGetValue(task.Id, out var current) || !ReferenceEquals(current, attempt) || attempt.IsCancellationRequested) return;
+            if (task.Status is not (AuroraTaskStates.Running or AuroraTaskStates.Preparing)) return;
+            if (value.Percentage is { } percentage) task.Progress = Math.Clamp(percentage, Math.Min(task.Progress, .99), .99);
+            if (!string.IsNullOrWhiteSpace(value.Stage)) task.Stage = value.Stage;
+            if (!string.IsNullOrWhiteSpace(value.LogLine))
             {
-                try { File.AppendAllText(task.LogPath, $"{DateTime.Now:HH:mm:ss}  {value.LogLine}{Environment.NewLine}"); } catch { }
+                task.Message = value.LogLine.Length > 240 ? value.LogLine[..240] : value.LogLine;
+                if (!string.IsNullOrWhiteSpace(task.LogPath))
+                {
+                    try { File.AppendAllText(task.LogPath, $"{DateTime.Now:HH:mm:ss}  {value.LogLine}{Environment.NewLine}"); } catch { }
+                }
             }
+            var now = DateTimeOffset.UtcNow;
+            if (now - lastProgressSave >= TimeSpan.FromSeconds(1)) { lastProgressSave = now; TrimAndSave(); }
+            if (now - lastProgressNotification >= TimeSpan.FromMilliseconds(250))
+            {
+                lastProgressNotification = now;
+            }
+            else return;
         }
-        var now = DateTimeOffset.UtcNow;
-        if (now - lastProgressSave >= TimeSpan.FromSeconds(1)) { lastProgressSave = now; TrimAndSave(); }
-        if (now - lastProgressNotification >= TimeSpan.FromMilliseconds(250))
-        {
-            lastProgressNotification = now;
-            ProgressChanged?.Invoke(this, task);
-        }
-        }
+        ProgressChanged?.Invoke(this, task);
     }
 
     public void Cancel(string id)
     {
+        Task callbacks = Task.CompletedTask;
+        bool changed = false;
         lock (stateGate)
         {
-        if (cancellations.TryGetValue(id, out var cancellation)) cancellation.Cancel();
-        var task = Items.FirstOrDefault(x => x.Id == id);
-        if (task is not null && task.CanCancel && (task.WorkbenchInstance.Length > 0 || task.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Interrupted))
-        {
-            task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; SaveChanged();
+            if (cancellations.TryGetValue(id, out var cancellation)) callbacks = cancellation.CancelAsync();
+            var task = items.FirstOrDefault(x => x.Id == id);
+            if (task is not null && task.CanCancel && (task.WorkbenchInstance.Length > 0 || task.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Interrupted))
+            {
+                task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.Message = "任务已取消。"; task.CompletedAt = DateTimeOffset.Now; TrimAndSave(); changed = true;
+            }
         }
-        }
+        callbacks.GetAwaiter().GetResult();
+        if (changed) NotifyChanged();
     }
 
     public void CancelAll()
     {
-        foreach (var task in Items.Where(x => x.CanCancel).ToArray()) Cancel(task.Id);
+        foreach (var task in Items.Where(x => x.CanCancel)) Cancel(task.Id);
     }
 
     public void RegisterCompleted(AuroraTaskRecord task, IReadOnlyList<string> outputs)
     {
-        if (task.WorkbenchInstance.Length > 0 && task.Status == AuroraTaskStates.Canceled) return;
-        task.Status = AuroraTaskStates.Completed; task.Progress = 1; task.Stage = "处理完成";
-        task.OutputFiles = outputs.ToList(); task.OutputPath = outputs.FirstOrDefault() ?? "";
-        task.StartedAt = task.CreatedAt; task.CompletedAt = DateTimeOffset.Now;
-        SaveChanged();
+        lock (stateGate)
+        {
+            if (task.WorkbenchInstance.Length > 0 && task.Status == AuroraTaskStates.Canceled) return;
+            task.Status = AuroraTaskStates.Completed; task.Progress = 1; task.Stage = "处理完成";
+            task.OutputFiles = outputs.ToList(); task.OutputPath = outputs.FirstOrDefault() ?? "";
+            task.StartedAt = task.CreatedAt; task.CompletedAt = DateTimeOffset.Now;
+            TrimAndSave();
+        }
+        NotifyChanged();
     }
 
     public bool ObserveWorkbench(string id, string feature, string model, int pid, string instance, long sequence, string status, string message)
     {
         lock (stateGate)
         {
-            var task = Items.FirstOrDefault(x => x.Id == id);
+            var task = items.FirstOrDefault(x => x.Id == id);
             if (task is null)
             {
                 task = new AuroraTaskRecord { Id = id, Feature = feature, ModelId = model, Title = model,
                     WorkbenchPid = pid, WorkbenchInstance = instance, StartedAt = DateTimeOffset.Now,
                     LogPath = Path.Combine(settings.LogsRoot, feature + ".log") };
-                Items.Insert(0, task);
+                items.Insert(0, task);
             }
             if (task.WorkbenchInstance != instance || sequence <= task.WorkbenchSequence
                 || task.Status is AuroraTaskStates.Completed or AuroraTaskStates.Canceled or AuroraTaskStates.Interrupted) return false;
@@ -233,22 +259,24 @@ public sealed class TaskQueueService
             task.Stage = status == "saving" ? "正在收录成品" : status == "failed" ? "需要处理" : "正在本机处理";
             task.Message = message;
             if (status == "failed") task.CompletedAt = DateTimeOffset.Now;
-            SaveChanged();
-            return true;
+            TrimAndSave();
         }
+        NotifyChanged();
+        return true;
     }
 
     public void CancelWorkbench(int pid, string? instance = null)
     {
         lock (stateGate)
         {
-            foreach (var task in Items.Where(x => x.WorkbenchPid == pid && x.WorkbenchInstance.Length > 0 && x.CanCancel
+            foreach (var task in items.Where(x => x.WorkbenchPid == pid && x.WorkbenchInstance.Length > 0 && x.CanCancel
                 && (instance is null || x.WorkbenchInstance == instance)))
             {
                 task.Status = AuroraTaskStates.Canceled; task.Stage = "已安全取消"; task.CompletedAt = DateTimeOffset.Now;
             }
-            SaveChanged();
+            TrimAndSave();
         }
+        NotifyChanged();
     }
 
     private static TaskCompletionSource CompletedSignal()
@@ -263,8 +291,8 @@ public sealed class TaskQueueService
         unreadState = false;
         try
         {
-            if (File.Exists(StatePath)) Items = JsonSerializer.Deserialize<List<AuroraTaskRecord>>(File.ReadAllText(StatePath), json) ?? [];
-            if (Items.Any(task => task is null || string.IsNullOrWhiteSpace(task.Id) || task.WorkbenchInstance is null || task.OutputFiles is null))
+            if (File.Exists(StatePath)) items = JsonSerializer.Deserialize<List<AuroraTaskRecord>>(File.ReadAllText(StatePath), json) ?? [];
+            if (items.Any(task => task is null || string.IsNullOrWhiteSpace(task.Id) || task.WorkbenchInstance is null || task.OutputFiles is null))
                 throw new JsonException("Invalid task record fields.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -276,9 +304,9 @@ public sealed class TaskQueueService
                 unreadState = true;
                 return;
             }
-            Items = [];
+            items = [];
         }
-        foreach (var task in Items.Where(x => x.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Preparing or AuroraTaskStates.Running))
+        foreach (var task in items.Where(x => x.Status is AuroraTaskStates.Waiting or AuroraTaskStates.Preparing or AuroraTaskStates.Running))
         {
             task.Status = AuroraTaskStates.Interrupted;
             task.Stage = "待恢复";
@@ -301,24 +329,26 @@ public sealed class TaskQueueService
         if (!TryRestoreStorage()) throw new IOException(StorageWarning);
     }
 
-    private bool SaveChanged()
+    private void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    private bool Change(Action mutate)
     {
         bool saved;
-        lock (stateGate) saved = TrimAndSave();
+        lock (stateGate) { mutate(); saved = TrimAndSave(); }
         Changed?.Invoke(this, EventArgs.Empty);
         return saved;
     }
     private bool TrimAndSave()
     {
         if (unreadState) return false;
-        var retained = Items.Where(x => !x.CanCancel).OrderByDescending(x => x.CreatedAt)
+        var retained = items.Where(x => !x.CanCancel).OrderByDescending(x => x.CreatedAt)
             .Take(Math.Clamp(settings.Current.TaskHistoryLimit, 20, 500));
-        Items = Items.Where(x => x.CanCancel).Concat(retained).OrderByDescending(x => x.CreatedAt).ToList();
+        items = items.Where(x => x.CanCancel).Concat(retained).OrderByDescending(x => x.CreatedAt).ToList();
         try
         {
             Directory.CreateDirectory(settings.AppDataRoot);
             var temp = StatePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(Items, json));
+            File.WriteAllText(temp, JsonSerializer.Serialize(items, json));
             File.Move(temp, StatePath, true);
             StorageWarning = null;
             return true;

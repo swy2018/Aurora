@@ -72,8 +72,6 @@ def install(root, family, repair=False, update_source=False):
             if source:
                 dependencies[0] = source_updates.PACKAGES[family][0] + " @ git+" + source["repository"] + "@" + source["commit"]
             args += dependencies
-        if family == "seed":
-            subprocess.run([uv, "pip", "uninstall", "--python", python, "resemblyzer", "typing"], check=True)
         subprocess.run(args, check=True)
         subprocess.run([uv, "pip", "check", "--python", python], check=True)
         subprocess.run([python, "-c", "import " + IMPORTS[family]], check=True, timeout=180)

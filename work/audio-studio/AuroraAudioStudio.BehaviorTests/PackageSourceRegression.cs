@@ -48,6 +48,8 @@ internal static class PackageSourceRegression
         await Check("available", "older Git revision can update to the formal target");
         handler.Comparison = "diverged";
         await Check("unverified", "divergent local source is not silently replaced");
+        await File.WriteAllTextAsync(Path.Combine(info, "direct_url.json"), "{broken");
+        await Check("unverified", "damaged VCS receipt is isolated to its model");
         handler.Prerelease = true;
         try { await service.ResolvePackageSourceAsync(ModelUpdateService.PackageSourceRepository("roformer")!, default); throw new Exception("Prerelease accepted"); }
         catch (IOException) { Console.WriteLine("PASS source resolver rejects a prerelease as a formal target"); }

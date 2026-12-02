@@ -224,6 +224,11 @@ try
         Check((await client.SendAsync(invalidRange)).StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable, "out of bounds audio range rejected");
         using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, audioUrl));
         Check(head.Content.Headers.ContentLength == new FileInfo(wave).Length && (await head.Content.ReadAsByteArrayAsync()).Length == 0, "audio HEAD reports size without body");
+        // A client reading a large response slowly must not block unrelated page loads.
+        var slowUri = server.AddResource(new byte[12 * 1024 * 1024], "application/octet-stream");
+        using (var slow = await client.GetAsync(slowUri, HttpCompletionOption.ResponseHeadersRead))
+            Check((await client.GetStringAsync(url).WaitAsync(TimeSpan.FromSeconds(4))).Contains("日本語"), "slow audio response does not monopolize workbench server");
+        server.Remove(slowUri);
         server.Remove(audioUrl);
         Check((await client.GetAsync(audioUrl)).StatusCode == HttpStatusCode.NotFound, "old audio resource is released");
         server.Dispose(); await server.Completion.WaitAsync(TimeSpan.FromSeconds(2));

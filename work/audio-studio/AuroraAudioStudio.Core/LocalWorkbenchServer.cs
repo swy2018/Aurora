@@ -28,7 +28,8 @@ public sealed class LocalWorkbenchServer : IDisposable
             try { listener.Start(); BaseUri = new Uri(prefix + token + "/"); break; }
             catch (HttpListenerException) when (attempt < 5) { }
         }
-        Completion = ServeAsync();
+        // Fixed worker count: a slow media range cannot monopolize all page requests.
+        Completion = Task.WhenAll(Enumerable.Range(0, 4).Select(_ => ServeAsync()));
     }
 
     public Uri AddPage(string html) => AddResource(Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
@@ -107,8 +108,8 @@ public sealed class LocalWorkbenchServer : IDisposable
                     }
                 }
             }
-            catch (Exception ex) when (ex is IOException or HttpListenerException or OperationCanceledException) { }
-            finally { context.Response.Close(); }
+            catch (Exception ex) when (ex is IOException or HttpListenerException or OperationCanceledException or ObjectDisposedException) { }
+            finally { try { context.Response.Close(); } catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or IOException) { } }
         }
     }
 

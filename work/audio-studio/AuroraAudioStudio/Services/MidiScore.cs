@@ -25,13 +25,15 @@ public sealed class ScoreDocument
     public int BeatType { get; set; } = 4;
     public int Fifths { get; set; }
     public bool MeterChanges { get; set; }
+    public int ClosedAtTrackEnd { get; set; }
+    public int SkippedAtTrackEnd { get; set; }
     public bool ExpressiveControls { get; set; }
 }
 public sealed record ScoreOptions(int Grid = 16, int Beats = 4, int BeatType = 4, double? Tempo = null, int Fifths = 0, double OffsetSeconds = 0);
 public sealed record ArrangedNote(int Start, int End, int Pitch, int Velocity, int Staff, int Voice = 1);
 public sealed record ArrangedPart(string Name, ScoreInstrument Instrument, IReadOnlyList<ArrangedNote> Notes, int Removed, int OutOfRange);
 public sealed record ScoreArrangement(IReadOnlyList<ArrangedPart> Parts, IReadOnlyList<ScoreTempo> Tempos, ScoreOptions Options);
-public sealed record ScoreExport(string Folder, string MusicXml, string Midi, string Audio, int RemovedNotes, int RangeWarnings);
+public sealed record ScoreExport(string Folder, string MusicXml, string Midi, string Audio, int RemovedNotes, int RangeWarnings, int PartCount);
 
 // Notation preparation, not acoustic re-transcription. Sources are read only;
 // all timing/voice simplifications are visible options and separate outputs.
@@ -51,6 +53,7 @@ public static class MidiScore
     public static ScoreDocument Read(IEnumerable<string> paths)
     {
         var document = new ScoreDocument();
+        var totalNotes = 0;
         foreach (var path in paths.Select(Path.GetFullPath).Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
         {
             ScoreDocument parsed;
@@ -62,7 +65,11 @@ public static class MidiScore
                 document.Tempos.Clear(); document.Tempos.AddRange(parsed.Tempos);
                 document.Beats = parsed.Beats; document.BeatType = parsed.BeatType; document.Fifths = parsed.Fifths;
             }
+            totalNotes += parsed.Parts.Sum(p => p.Notes.Count);
+            if (totalNotes > 100000 || document.Parts.Count + parsed.Parts.Count > 128) throw new InvalidDataException("scoreTooLarge");
             document.Sources.Add(path); document.Parts.AddRange(parsed.Parts);
+            document.ClosedAtTrackEnd += parsed.ClosedAtTrackEnd;
+            document.SkippedAtTrackEnd += parsed.SkippedAtTrackEnd;
             document.MeterChanges |= parsed.MeterChanges;
             document.ExpressiveControls |= parsed.ExpressiveControls;
         }
@@ -88,6 +95,7 @@ public static class MidiScore
         var tempos = new List<(long Tick, int Value)> { (0, 500000) };
         var notes = new List<(ScorePart Part, long Start, long End, int Pitch, int Velocity)>();
         var meters = new List<(long Tick, int Beats, int Type)>();
+        var noteOns = 0;
         for (var track = 0; track < tracks; track++)
         {
             if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != "MTrk") throw new InvalidDataException("scoreInvalidMidi");
@@ -150,6 +158,7 @@ public static class MidiScore
                 else if (kind is 0xB0 or 0xE0 or 0xD0 or 0xA0) doc.ExpressiveControls = true;
                 else if (kind == 0x90 && b > 0)
                 {
+                    if (++noteOns > 100000) throw new InvalidDataException("scoreTooLarge");
                     var key = (port, channel, programs[channel]);
                     if (!parts.TryGetValue(key, out var part))
                     {
@@ -168,7 +177,14 @@ public static class MidiScore
                 }
                 if (notes.Count > 100000) throw new InvalidDataException("scoreTooLarge");
             }
-            if (active.Values.Any(queue => queue.Count > 0)) throw new InvalidDataException("scoreOpenNotes");
+            foreach (var (key, pending) in active)
+                foreach (var note in pending)
+                {
+                    if (time <= note.Start) { doc.SkippedAtTrackEnd++; continue; }
+                    if (notes.Count >= 100000) throw new InvalidDataException("scoreTooLarge");
+                    notes.Add((note.Part, note.Start, time, key.Pitch, note.Velocity));
+                    doc.ClosedAtTrackEnd++;
+                }
             reader.BaseStream.Position = end;
         }
         doc.Tempos.Clear();
@@ -206,8 +222,9 @@ public static class MidiScore
         return previous + (seconds - time) * 1000000 / value;
     }
 
-    public static ScoreArrangement Prepare(ScoreDocument document, ScoreOptions options)
+    public static ScoreArrangement Prepare(ScoreDocument document, ScoreOptions options, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         if (options.Grid is not (4 or 8 or 16 or 32 or 12 or 24) || options.Beats is < 1 or > 12
             || options.BeatType is not (2 or 4 or 8 or 16) || options.Fifths is < -7 or > 7
             || options.Tempo is not null && (!double.IsFinite(options.Tempo.Value) || options.Tempo is < 20 or > 400)
@@ -223,6 +240,7 @@ public static class MidiScore
             if (source.Simplify is not (0 or 1 or 4)) throw new ArgumentException("scoreInvalidOptions");
             var notes = source.Notes.Where(note => note.End > options.OffsetSeconds).Select(note =>
             {
+                token.ThrowIfCancellationRequested();
                 var start = Math.Max(0, Quantize(note.Start)); var end = Math.Max(start + grid, Quantize(note.End));
                 return new ArrangedNote(start, end, note.Pitch, note.Velocity, source.Instrument.GrandStaff && note.Pitch < 60 ? 2 : 1);
             }).GroupBy(note => (note.Start, note.Pitch)).Select(group => group.First() with { End = group.Max(note => note.End), Velocity = group.Max(note => note.Velocity) }).ToList();
@@ -253,7 +271,7 @@ public static class MidiScore
 
     public static ScoreExport Export(ScoreDocument document, ScoreOptions options, string folder, CancellationToken token = default)
     {
-        var score = Prepare(document, options);
+        var score = Prepare(document, options, token);
         var output = Path.Combine(folder, "Aurora-Score-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
         var staging = output + ".partial";
         Directory.CreateDirectory(staging);
@@ -264,12 +282,12 @@ public static class MidiScore
         RenderAudio(score, audio, token);
         token.ThrowIfCancellationRequested();
         ArtifactValidator.Validate(midi); ArtifactValidator.Validate(audio);
-        var result = new ScoreExport(output, Path.Combine(output, "score.musicxml"), Path.Combine(output, "score-arranged.mid"), Path.Combine(output, "score-review.wav"), score.Parts.Sum(part => part.Removed), score.Parts.Sum(part => part.OutOfRange));
+        var result = new ScoreExport(output, Path.Combine(output, "score.musicxml"), Path.Combine(output, "score-arranged.mid"), Path.Combine(output, "score-review.wav"), score.Parts.Sum(part => part.Removed), score.Parts.Sum(part => part.OutOfRange), score.Parts.Count);
         File.WriteAllText(Path.Combine(staging, "score-report.json"), JsonSerializer.Serialize(new
         {
             sourceFiles = document.Sources, sourceFilesModified = false, options,
             parts = score.Parts.Select(part => new { part.Name, part.Instrument, notes = part.Notes.Count, part.Removed, part.OutOfRange }),
-            document.MeterChanges, document.ExpressiveControls,
+            document.MeterChanges, document.ExpressiveControls, document.ClosedAtTrackEnd, document.SkippedAtTrackEnd,
             note = "Notation draft for review, not a verified transcription. Playback uses synthesized reference tones, not sampled instruments. Pitch bends, pedals and other expressive MIDI controls remain in the original sources only."
         }, new JsonSerializerOptions { WriteIndented = true }));
         token.ThrowIfCancellationRequested();
@@ -488,7 +506,7 @@ public static class MidiScore
                     if (end > i || level > 1 && ordered[i].Node.Elements("beam").Any())
                         for (var n = i; n <= end; n++)
                         {
-                            var beam = new XElement("beam", new XAttribute("number", level), end == i ? (i + 1 < ordered.Length ? "forward hook" : "backward hook") : n == i ? "begin" : n == end ? "end" : "continue");
+                            var beam = new XElement("beam", new XAttribute("number", level), end == i ? (i > 0 && ordered[i - 1].At / beat == ordered[i].At / beat && ordered[i - 1].At + ordered[i - 1].Ticks == ordered[i].At && ordered[i - 1].Levels >= 1 ? "backward hook" : "forward hook") : n == i ? "begin" : n == end ? "end" : "continue");
                             if (ordered[n].Node.Element("notations") is { } notation) notation.AddBeforeSelf(beam); else ordered[n].Node.Add(beam);
                         }
                     i = end;

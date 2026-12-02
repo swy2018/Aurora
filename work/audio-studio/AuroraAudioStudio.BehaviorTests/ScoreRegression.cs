@@ -17,6 +17,14 @@ internal static class ScoreRegression
             MidiScore.WriteMidi(new([new("Part " + i, instrument, notes, 0, 0)], [new(0, 500000), new(4, 600000)], new()), input);
             inputs.Add(input);
         }
+        var dangling = Path.Combine(root, "dangling.mid");
+        byte[] fixture = Convert.FromHexString("4d546864000000060000000101e04d54726b0000000d00903c648360903e6400ff2f00");
+        File.WriteAllBytes(dangling, fixture);
+        var recovered = MidiScore.Read(new[] { dangling });
+        Check(recovered.ClosedAtTrackEnd == 1 && recovered.SkippedAtTrackEnd == 1 && recovered.Parts.Single().Notes.Single().End == .5
+            && File.ReadAllBytes(dangling).SequenceEqual(fixture), "repair dangling notes in the arrangement only");
+        var dotted = new ScoreArrangement([new("Rhythm", MidiScore.Instruments[1], new ArrangedNote[] { new(0,360,60,80,1), new(360,480,62,80,1), new(480,960,64,80,1) },0,0)], [new(0,500000)], new());
+        Check(MidiScore.MusicXml(dotted, "Dotted").Descendants("beam").Any(x => (string?)x.Attribute("number") == "2" && x.Value == "backward hook"), "secondary beam hook points back inside its beat");
         var originals = inputs.Select(File.ReadAllBytes).ToArray();
         var doc = MidiScore.Read(inputs);
         Check(doc.Parts.Count == 6 && doc.Parts.Sum(part => part.Notes.Count) == 18, "six MIDI sources merge without losing or duplicating note events");

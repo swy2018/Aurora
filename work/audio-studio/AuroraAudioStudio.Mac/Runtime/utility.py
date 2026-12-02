@@ -6,7 +6,7 @@ import math
 import os
 from pathlib import Path
 import subprocess
-import shutil
+import wave
 import sys
 import tempfile
 import time
@@ -25,15 +25,21 @@ def timestamp(seconds):
 
 
 def prepare_audio(model, source, temporary):
-    if model not in ("roformer", "roformer-vocals", "piano"):
+    if model not in ("roformer", "roformer-vocals", "piano", "demucs"):
         return source
     prepared = temporary / (source.stem + ".wav")
-    if source.suffix.lower() == ".wav":
-        shutil.copy2(source, prepared)
-    else:
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(source),
-                        "-vn", "-ar", "44100", "-ac", "2", str(prepared)], check=True)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(source), "-map", "0:a:0",
+                    "-vn", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(prepared)], check=True)
     return prepared
+
+
+def normalized_segment(start, end, text):
+    text = " ".join(text.split())
+    if not text or not math.isfinite(start) or not math.isfinite(end) or end <= start or end <= 0:
+        return None
+    begin = max(0, round(start * 1000))
+    finish = max(begin + 1, round(end * 1000))
+    return dict(start=begin / 1000, end=finish / 1000, text=text)
 
 
 def save_subtitles(output, source, language, rows):
@@ -55,6 +61,10 @@ def execute(root, model, source, output, language):
     with temporary as tmp:
         tmp = Path(tmp)
         audio = prepare_audio(model, source, tmp)
+        decoded_seconds = None
+        if model in ("roformer", "roformer-vocals", "demucs"):
+            with wave.open(str(audio), "rb") as pcm:
+                decoded_seconds = pcm.getnframes() / pcm.getframerate()
         event("progress", stage="正在加载模型并处理", progress=0.1)
         if model.startswith("whisper-"):
             from faster_whisper import WhisperModel
@@ -63,7 +73,10 @@ def execute(root, model, source, output, language):
                 vad_filter=True, beam_size=5, word_timestamps=True)
             rows = []
             for s in segments:
-                rows.append(dict(start=s.start, end=s.end, text=s.text.strip(), words=[dict(start=w.start,end=w.end,word=w.word) for w in (s.words or [])]))
+                row = normalized_segment(s.start, s.end, s.text)
+                if row:
+                    row["words"] = [dict(start=w.start, end=w.end, word=w.word) for w in (s.words or [])]
+                    rows.append(row)
                 event("progress", stage="正在识别字幕", progress=min(.95, .1 + .85 * s.end / max(info.duration, 1)))
             save_subtitles(output, source, info.language, rows)
             if not rows:
@@ -135,7 +148,7 @@ def execute(root, model, source, output, language):
     outputs = [str(p) for p in sorted(output.rglob("*")) if p.is_file() and p.suffix.lower() in (".wav", ".mid", ".srt")]
     if not outputs:
         raise RuntimeError("处理程序退出，但没有生成有效结果。")
-    event("result", outputs=outputs, device="CPU", message=message)
+    event("result", outputs=outputs, device="CPU", message=message, decoded_seconds=decoded_seconds)
 
 
 if __name__ == "__main__":

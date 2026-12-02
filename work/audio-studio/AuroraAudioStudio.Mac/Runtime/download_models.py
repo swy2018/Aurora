@@ -13,12 +13,61 @@ from pathlib import Path
 import shutil
 import time
 import urllib.request
+import urllib.error
+import re
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "0")
 from huggingface_hub import HfApi, hf_hub_download
 from filelock import FileLock
 from huggingface_hub.utils import tqdm
+
+def download_fixed_asset(asset, partial, name, done, total, model=None):
+    size = asset["size"]
+    def retain_invalid():
+        partial.rename(partial.with_name(partial.name + ".invalid-" + str(time.time_ns())))
+    offset = partial.stat().st_size if partial.exists() else 0
+    if offset > size:
+        retain_invalid()
+        offset = 0
+    if offset != size:
+        request = urllib.request.Request(asset["url"], headers={"Range": f"bytes={offset}-"} if offset else {})
+        try:
+            response = urllib.request.urlopen(request, timeout=120)
+        except urllib.error.HTTPError as error:
+            if error.code != 416 or not offset:
+                raise
+            error.close()
+            # A rejected offset cannot be appended; keep the old bytes and try once without Range.
+            response = urllib.request.urlopen(urllib.request.Request(asset["url"]), timeout=120)
+            if response.status == 200:
+                retain_invalid()
+            offset = 0
+        with response:
+            if response.status == 206:
+                match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+                if not match or tuple(map(int, match.groups())) != (offset, size - 1, size):
+                    raise ValueError("Invalid download range: " + name)
+            elif response.status == 200:
+                offset = 0
+            else:
+                raise ValueError("Unexpected download status: " + str(response.status))
+            with partial.open("ab" if offset else "wb") as stream:
+                last = 0
+                while block := response.read(1024 * 1024):
+                    if offset + len(block) > size: raise ValueError("Download exceeds expected size: " + name)
+                    stream.write(block); offset += len(block)
+                    if time.monotonic() - last > 1:
+                        last = time.monotonic()
+                        emit("progress", model=model or name, stage="下载 " + name, completed=done+offset, total=total)
+    if partial.stat().st_size != size:
+        raise IOError("下载尚未完成，可重试继续：" + name)
+    with partial.open("rb") as stream:
+        checksum = hashlib.file_digest(stream, "md5").hexdigest()
+    if checksum != asset["md5"]:
+        retain_invalid()
+        raise ValueError("文件校验不一致：" + name)
+
 
 CATALOG = json.loads(Path(__file__).with_name("catalog.json").read_text())
 
@@ -117,24 +166,7 @@ def download(root, model, update=False):
             dest = staging / relative
             dest.parent.mkdir(parents=True, exist_ok=True)
             partial = dest.with_suffix(dest.suffix + ".partial")
-            offset = partial.stat().st_size if partial.exists() else 0
-            if offset != asset["size"]:
-                request = urllib.request.Request(asset["url"], headers={"Range": f"bytes={offset}-"} if offset else {})
-                with urllib.request.urlopen(request, timeout=120) as response:
-                    append = offset > 0 and response.status == 206
-                    if not append: offset = 0
-                    with partial.open("ab" if append else "wb") as stream:
-                        last = 0
-                        while block := response.read(1024 * 1024):
-                            stream.write(block); offset += len(block)
-                            if time.monotonic() - last > 1:
-                                last = time.monotonic()
-                                emit("progress", model=model, stage="下载 " + relative.name, completed=done+offset, total=total)
-            with partial.open("rb") as stream:
-                checksum = hashlib.file_digest(stream, "md5").hexdigest()
-            if partial.stat().st_size != asset["size"] or checksum != asset["md5"]:
-                partial.unlink()
-                raise RuntimeError("文件大小或 MD5 校验不一致: " + relative.name)
+            download_fixed_asset(asset, partial, relative.name, done, total, model)
             partial.replace(dest)
             records.append(dict(path=str(relative), size=dest.stat().st_size, sha256=digest(dest)))
             done += dest.stat().st_size

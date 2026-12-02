@@ -1126,7 +1126,7 @@ public sealed partial class MainPage : Page
             if (!Directory.Exists(path)) { SetStatus("此模型当前未安装。 "); return; }
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "卸载模型", Content = $"将 {model.Name} 移到 Windows 回收站。Aurora、处理记录和成品会保留。", PrimaryButtonText = "移到回收站", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); SetStatus(model.Name + " 已移到回收站。 "); }
+            try { await Task.Run(() => Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin)); SetStatus(model.Name + " 已移到回收站。 "); }
             catch (Exception ex) { SetStatus("卸载未完成：" + ex.Message); }
             RefreshModels();
         }
@@ -1380,11 +1380,12 @@ public sealed partial class MainPage : Page
 
     private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        SettingsSaveError.IsOpen = false;
         if ((utilitySubmissionBusy || backend.HasActiveOperations || workbenchStartupCancellation is not null
              || updateFlow.IsRunning || modelBatchUpdating || taskQueue.HasPendingOperations || taskQueue.Items.Any(x => x.CanCancel)) &&
             (ModelRootBox.Text.Trim() != settings.Current.LocalAiRoot || OutputRootBox.Text.Trim() != settings.Current.OutputRoot || ProjectsRootBox.Text.Trim() != settings.Current.ProjectsRoot))
         {
-            FooterStatus.Text = localization.Translate("请先结束运行中的任务与引擎，再更改保存目录。"); return;
+            SetStatus("请先结束运行中的任务与引擎，再更改保存目录。"); SettingsSaveError.Message = FooterStatus.Text; SettingsSaveError.IsOpen = true; return;
         }
         var candidate = new AppSettings
         {
@@ -1397,7 +1398,7 @@ public sealed partial class MainPage : Page
             AutoReleaseVram = settings.Current.AutoReleaseVram, SafeMode = settings.Current.SafeMode, TaskHistoryLimit = settings.Current.TaskHistoryLimit
         };
         if (candidate.AppUpdateChannel != settings.Current.AppUpdateChannel) candidate.LastAppUpdateCheckDate = null;
-        if (!settings.TrySave(candidate, out var error)) { ShowUtility(false, error); SetStatus(error); return; }
+        if (!settings.TrySave(candidate, out var error)) { SetStatus(error); SettingsSaveError.Message = FooterStatus.Text; SettingsSaveError.IsOpen = true; return; }
         ApplyTheme(); ApplyLocalization(); RefreshModels(); RefreshWorkspace(); SetStatus(localization.Translate("设置已保存。"));
     }
 

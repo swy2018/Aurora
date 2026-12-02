@@ -4,6 +4,7 @@ public sealed class LocalizationService(SettingsService settings)
 {
     private readonly Dictionary<string, string[]> values = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["scoreRepaired"] = ["已按轨尾补全 {0} 个音符；跳过 {1} 个无法确定时长的音符。原 MIDI 未修改。", "已依軌尾補全 {0} 個音符；略過 {1} 個無法確定長度的音符。原始 MIDI 未修改。", "Closed {0} notes at track end; skipped {1} with no measurable duration. Original MIDI unchanged.", "トラック末尾で {0} 音を補完し、長さを確定できない {1} 音は除外しました。元の MIDI は変更していません。"],
         ["modelSourceAheadReport"] = ["本地源码较新，未建议降级。运行代码：{0}。未发布源码：{1}。权重更新数：{2}。", "本機原始碼較新，未建議降級。發佈目標：{0}。未發佈原始碼：{1}。模型更新數：{2}。", "Installed source is newer; no downgrade is offered. Release target: {0}. Unreleased revision: {1}. Weight updates: {2}.", "導入済みソースの方が新しいため、ダウングレードは案内しません。リリース対象：{0}。未リリースの修訂：{1}。重みの更新数：{2}。"],
         ["本地源码较新，未建议降级。"] = ["本地源码较新，未建议降级。", "本機原始碼較新，未建議降級。", "The installed source is newer; no downgrade is offered.", "導入済みのソースの方が新しいため、ダウングレードは案内しません。"],
         ["modelSourceAhead"] = ["本地代码比更新目标更新，未建议降级。当前正式更新目标：{0}。", "本機程式碼比更新目標新，未建議降級。目前正式更新目標：{0}。", "Local code is newer than the update target; no downgrade is offered. Current release target: {0}.", "ローカルのコードは更新先より新しいため、ダウングレードは案内しません。現在のリリース対象：{0}。"],

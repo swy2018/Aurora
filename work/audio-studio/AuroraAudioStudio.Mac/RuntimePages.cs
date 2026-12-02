@@ -11,6 +11,7 @@ public sealed partial class MainWindow
     private readonly HashSet<string> utilityRunning = [];
     private CancellationTokenSource? modelOperation;
     private string modelLog = "";
+    private TextBlock? modelProgressLabel;
 
     private async Task<bool> InstallFromFeatureAsync(string id)
     {
@@ -175,7 +176,6 @@ public sealed partial class MainWindow
         void RecordStatus(string message) => WriteLog($"[Aurora] {DateTimeOffset.Now:O} {message}\n");
         RecordStatus(workspace.Localization.Translate(label));
         RecordStatus(workspace.Localization.Get("logEngineOutput"));
-        var lastRender = DateTimeOffset.MinValue;
         try
         {
             foreach (var id in ids)
@@ -205,7 +205,7 @@ public sealed partial class MainWindow
                         catch (JsonException) { }
                         if (modelOperation != cancellation) return;
                         modelLog = workspace.Localization.Translate(line); status.Text = modelLog;
-                        if (DateTimeOffset.Now - lastRender > TimeSpan.FromSeconds(1) && current is "models" or "maintenance") { lastRender = DateTimeOffset.Now; RenderPage(); }
+                        if (current == "models" && modelProgressLabel is not null) modelProgressLabel.Text = modelLog;
                     }), cancellation.Token);
                 }
                 catch (OperationCanceledException) { throw; }

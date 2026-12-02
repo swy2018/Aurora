@@ -61,6 +61,8 @@ public sealed partial class MainPage
         var key = Choices(keyNames.Select((name, i) => (name, i - 7)), document.Fifths);
         var offset = new NumberBox { Minimum = 0, Maximum = 60, Value = 0, SmallChange = .05 };
         form.Children.Add(Field("scoreKey", key)); form.Children.Add(Field("scoreOffset", offset));
+        if (document.ClosedAtTrackEnd + document.SkippedAtTrackEnd > 0)
+            form.Children.Add(new TextBlock { Text = localization.Format("scoreRepaired", document.ClosedAtTrackEnd, document.SkippedAtTrackEnd), TextWrapping = TextWrapping.Wrap });
         if (document.MeterChanges) form.Children.Add(Text("scoreMeterWarning"));
         form.Children.Add(Text("scoreParts"));
         foreach (var part in document.Parts)
@@ -91,18 +93,23 @@ public sealed partial class MainPage
             Content = scroller,
             PrimaryButtonText = localization.Get("scoreExport"), SecondaryButtonText = localization.Get("scoreOpenXml"),
             IsSecondaryButtonEnabled = false, CloseButtonText = localization.Get("close") };
-        ScoreOptions Options() => new(Choice(grid), checked((int)beats.Value), Choice(unit), originalTempo.IsChecked == true ? null : tempo.Value, Choice(key), offset.Value);
+        ScoreOptions Options() => new(Choice(grid), double.IsFinite(beats.Value) && beats.Value == Math.Truncate(beats.Value) ? (int)beats.Value : throw new ArgumentException("scoreInvalidOptions"), Choice(unit), originalTempo.IsChecked == true ? null : tempo.Value, Choice(key), offset.Value);
         var check = new Button { Content = localization.Get("scoreCheck") };
         AutomationProperties.SetAutomationId(check, "scoreCheck");
         form.Children.Insert(form.Children.IndexOf(summary), check);
-        check.Click += (_, _) =>
+        bool busy = false;
+        check.Click += async (_, _) =>
         {
+            if (busy) return;
+            busy = true; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = false;
             try
             {
-                var prepared = MidiScore.Prepare(document, Options());
+                var options = Options();
+                var prepared = await Task.Run(() => MidiScore.Prepare(document, options));
                 summary.Text = localization.Format("scoreSummary", prepared.Parts.Count, prepared.Parts.Sum(part => part.Removed), prepared.Parts.Sum(part => part.OutOfRange));
             }
             catch (Exception ex) { feedback.Message = localization.Translate(ex.Message); feedback.Severity = InfoBarSeverity.Error; feedback.IsOpen = true; }
+            finally { busy = false; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = true; }
         };
         open.Click += async (_, _) => await RunUiActionAsync(() => { if (result is not null) backend.OpenFolder(result.Folder); return Task.CompletedTask; });
         dialog.SecondaryButtonClick += async (_, args) =>
@@ -117,28 +124,30 @@ public sealed partial class MainPage
         };
         dialog.PrimaryButtonClick += async (_, args) =>
         {
-            args.Cancel = true; var deferral = args.GetDeferral();
+            args.Cancel = true; if (busy) return;
+            busy = true; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = false;
+            // Cancel the default dismissal synchronously; a pending deferral would block the Cancel button.
             try
             {
-                var options = Options(); MidiScore.Prepare(document, options);
+                var options = Options();
                 var folder = await new FolderPicker(App.MainWindow.AppWindow.Id).PickSingleFolderAsync();
                 if (folder is null) return;
                 scroller.IsEnabled = false;
                 feedback.Message = localization.Get("scoreExporting"); feedback.Severity = InfoBarSeverity.Informational; feedback.IsOpen = true;
-                using var cancellation = new CancellationTokenSource(); processing = cancellation;
+                using var cancellation = new CancellationTokenSource(); processing = cancellation; dialog.CloseButtonText = localization.Get("cancel");
                 result = await Task.Run(() => MidiScore.Export(document, options, folder.Path, cancellation.Token));
                 var previous = player.Source as MediaSource; player.Source = null; previous?.Dispose();
                 player.Source = MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(result.Audio));
                 player.Visibility = Visibility.Visible; open.IsEnabled = true; dialog.IsSecondaryButtonEnabled = true;
-                feedback.Message = localization.Format("scoreSummary", document.Parts.Count, result.RemovedNotes, result.RangeWarnings) + "\n" + result.Folder;
+                feedback.Message = localization.Format("scoreSummary", result.PartCount, result.RemovedNotes, result.RangeWarnings) + "\n" + result.Folder;
                 feedback.Severity = result.RangeWarnings > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
                 SetStatus(localization.Format("artifactExported", result.Folder));
             }
             catch (OperationCanceledException) { feedback.Message = localization.Get("scoreCanceled"); feedback.Severity = InfoBarSeverity.Informational; }
             catch (Exception ex) { feedback.Message = localization.Translate(ex.Message); feedback.Severity = InfoBarSeverity.Error; feedback.IsOpen = true; }
-            finally { processing = null; scroller.IsEnabled = true; deferral.Complete(); }
+            finally { processing = null; busy = false; scroller.IsEnabled = dialog.IsPrimaryButtonEnabled = true; dialog.CloseButtonText = localization.Get("close"); }
         };
-        dialog.Closing += (_, args) => { if (processing is not null) { args.Cancel = true; processing.Cancel(); } };
+        dialog.Closing += (_, args) => { if (busy) { args.Cancel = true; processing?.Cancel(); } };
         try { await ShowDialogAsync(dialog); }
         finally
         {

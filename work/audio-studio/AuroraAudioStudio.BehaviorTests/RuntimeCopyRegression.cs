@@ -65,7 +65,7 @@ internal static class RuntimeCopyRegression
                 return info;
             }
             async Task<OperationResult> Run(string mode, string prefix, CancellationToken token = default)
-                => await (Task<OperationResult>)method.Invoke(backend, ["utility", Fixture(mode), prefix, output, null, token, null])!;
+                => await (Task<OperationResult>)method.Invoke(backend, ["utility", Fixture(mode), prefix, output, null, token, null, null])!;
 
             var failed = await Run("fail", "copy-fail");
             Check(!failed.Success && failed.Message == text.Format("logTaskExit", 23), language + " failed exit is localized");

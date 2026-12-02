@@ -11,8 +11,8 @@ public sealed class BackendService(SettingsService settings)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Process> processes = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim workbenchGate = new(1, 1);
-    private readonly Dictionary<string, string> activeModels = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> workbenchInstances = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> activeModels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> workbenchInstances = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? navigationCancellation;
     private string? startingKey;
     private string launchModel = "";
@@ -39,13 +39,15 @@ public sealed class BackendService(SettingsService settings)
         await workbenchGate.WaitAsync(cancellationToken);
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         navigationCancellation = startup;
+        var previous = processes.GetValueOrDefault(feature);
+        var connected = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (settings.Current.SafeMode) return new(false, "安全模式已启用，无法启动引擎。");
             if (!CanStartWorkbench(feature, model)) return new(false, "请返回正在运行的工作台，手动结束引擎后再切换模型。");
             launchModel = model;
-            return feature switch
+            var result = feature switch
             {
                 "music" when model.Equals("minimax-music3", StringComparison.OrdinalIgnoreCase) => await StartMiniMaxMusic3Async(language),
                 "music" => await StartMusicAsync(language),
@@ -54,6 +56,8 @@ public sealed class BackendService(SettingsService settings)
                 "singing" => await StartSeedVcAsync(),
                 _ => new OperationResult(false, localization.Get("workbenchNotSupported"))
             };
+            connected = result.Success;
+            return result;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -63,8 +67,11 @@ public sealed class BackendService(SettingsService settings)
         }
         finally
         {
-            if (ReferenceEquals(navigationCancellation, startup)) navigationCancellation = null;
-            workbenchGate.Release();
+            try
+            {
+                if (!connected && processes.TryGetValue(feature, out var owned) && !ReferenceEquals(previous, owned)) Stop(feature);
+            }
+            finally { if (ReferenceEquals(navigationCancellation, startup)) navigationCancellation = null; workbenchGate.Release(); }
         }
     }
 
@@ -219,32 +226,13 @@ public sealed class BackendService(SettingsService settings)
             "subtitles" => await SubtitleAsync(inputPath, modelId, language, progress, cancellationToken),
             _ => new OperationResult(false, localization.Get("taskNotSupported"))
         };
-        if (result.Success && feature == "separation")
-        {
-            try { StemOutputValidation.Validate(modelId, result.Outputs ?? [], input.DurationSeconds); }
-            catch (InvalidDataException ex) { return new(false, localization.Translate(ex.Message), result.Path, InputInfo: input); }
-        }
         return result with { InputInfo = input };
     }
 
     private async Task<OperationResult> SeparateAsync(string source, string modelId, IProgress<TaskExecutionProgress>? progress, CancellationToken cancellationToken)
     {
-        if (modelId.Equals("demucs", StringComparison.OrdinalIgnoreCase))
-        {
-            var demucs = Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(Root, "AudioTools", "demucs-env")), "Scripts", "demucs.exe");
-            if (!File.Exists(demucs)) return Missing("Demucs 4");
-            var demucsOutput = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI分轨", source);
-            var demucsInfo = Hidden(demucs, demucsOutput);
-            var demucsDevice = await DetectTorchDeviceAsync(Path.Combine(Path.GetDirectoryName(demucs)!, "python.exe"), cancellationToken);
-            demucsInfo.ArgumentList.Add("--device"); demucsInfo.ArgumentList.Add(demucsDevice);
-            demucsInfo.ArgumentList.Add("-o"); demucsInfo.ArgumentList.Add(demucsOutput); demucsInfo.ArgumentList.Add(source);
-            demucsInfo.Environment["PYTHONUTF8"] = "1";
-            return (await RunCapturedAsync("utility", demucsInfo, "demucs", demucsOutput, progress, cancellationToken, modelId)) with { Device = demucsDevice };
-        }
         var exe = Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(Root, "AudioTools", "roformer-env")), "Scripts", "bs-roformer-infer.exe");
         var models = Path.Combine(Root, "AudioTools", "roformer-models");
-        if (!File.Exists(exe) || !Directory.Exists(models)) return Missing("BS-RoFormer-SW");
-        var output = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI分轨", source);
         var tempFolder = Path.Combine(Path.GetTempPath(), "Aurora-RoFormer-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempFolder);
         var prepared = Path.Combine(tempFolder, Path.GetFileNameWithoutExtension(source) + ".wav");
@@ -252,6 +240,22 @@ public sealed class BackendService(SettingsService settings)
         {
             progress?.Report(new(.05, "正在准备音频素材"));
             await PrepareAudioAsync(source, prepared, cancellationToken);
+            var audioSeconds = ArtifactValidator.Inspect(prepared).DurationSeconds;
+            if (modelId.Equals("demucs", StringComparison.OrdinalIgnoreCase))
+            {
+                var demucs = Path.Combine(RuntimeEnvironment.Resolve(Path.Combine(Root, "AudioTools", "demucs-env")), "Scripts", "demucs.exe");
+                if (!File.Exists(demucs)) return Missing("Demucs 4");
+                var demucsOutput = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI分轨", source);
+                var demucsInfo = Hidden(demucs, demucsOutput);
+                var demucsDevice = await DetectTorchDeviceAsync(Path.Combine(Path.GetDirectoryName(demucs)!, "python.exe"), cancellationToken);
+                demucsInfo.ArgumentList.Add("--device"); demucsInfo.ArgumentList.Add(demucsDevice);
+                demucsInfo.ArgumentList.Add("-o"); demucsInfo.ArgumentList.Add(demucsOutput); demucsInfo.ArgumentList.Add(prepared);
+                demucsInfo.Environment["PYTHONUTF8"] = "1";
+                return (await RunCapturedAsync("utility", demucsInfo, "demucs", demucsOutput, progress, cancellationToken, modelId, audioSeconds)) with { Device = demucsDevice };
+            }
+
+            if (!File.Exists(exe) || !Directory.Exists(models)) return Missing("BS-RoFormer-SW");
+            var output = ArtifactValidator.CreateRunDirectory(settings.Current.OutputRoot, "AI分轨", source);
             var info = Hidden(exe, output);
             var device = await DetectTorchDeviceAsync(Path.Combine(Path.GetDirectoryName(exe)!, "python.exe"), cancellationToken);
             info.ArgumentList.Add("--device"); info.ArgumentList.Add(device);
@@ -264,7 +268,7 @@ public sealed class BackendService(SettingsService settings)
                 info.ArgumentList.Add("roformer-model-bs-roformer-vocals-revive-v3e-by-unwa");
             }
             info.Environment["PATH"] = Path.GetDirectoryName(AudioRuntime.FindFfmpeg(Root)) + ";" + Environment.GetEnvironmentVariable("PATH");
-            return (await RunCapturedAsync("utility", info, "separator", output, progress, cancellationToken, modelId)) with { Device = device };
+            return (await RunCapturedAsync("utility", info, "separator", output, progress, cancellationToken, modelId, audioSeconds)) with { Device = device };
         }
         finally
         {
@@ -441,17 +445,12 @@ public sealed class BackendService(SettingsService settings)
 
     private async Task PrepareAudioAsync(string source, string destination, CancellationToken cancellationToken)
     {
-        if (Path.GetExtension(source).Equals(".wav", StringComparison.OrdinalIgnoreCase))
-        {
-            await using var input = File.OpenRead(source);
-            await using var output = File.Create(destination);
-            await input.CopyToAsync(output, cancellationToken);
-            return;
-        }
+
         var ffmpeg = AudioRuntime.FindFfmpeg(Root) ?? throw new FileNotFoundException("缺少 FFmpeg 音频组件，请在模型中心执行检查 / 修复。");
         if (!File.Exists(ffmpeg)) throw new FileNotFoundException("FFmpeg was not found.", ffmpeg);
         var info = Hidden(ffmpeg, Path.GetDirectoryName(destination)!);
         info.ArgumentList.Add("-y"); info.ArgumentList.Add("-i"); info.ArgumentList.Add(source);
+        info.ArgumentList.Add("-map"); info.ArgumentList.Add("0:a:0"); info.ArgumentList.Add("-vn"); info.ArgumentList.Add("-c:a"); info.ArgumentList.Add("pcm_s16le");
         info.ArgumentList.Add("-ar"); info.ArgumentList.Add("44100"); info.ArgumentList.Add("-ac"); info.ArgumentList.Add("2"); info.ArgumentList.Add(destination);
         var result = await RunProcessAsync(info, cancellationToken);
         if (result.ExitCode != 0) throw new InvalidOperationException(result.Error);
@@ -477,7 +476,7 @@ public sealed class BackendService(SettingsService settings)
         catch { return "cpu"; }
     }
 
-    private async Task<OperationResult> RunCapturedAsync(string key, ProcessStartInfo info, string logPrefix, string output, IProgress<TaskExecutionProgress>? progress = null, CancellationToken cancellationToken = default, string? separationModelId = null)
+    private async Task<OperationResult> RunCapturedAsync(string key, ProcessStartInfo info, string logPrefix, string output, IProgress<TaskExecutionProgress>? progress = null, CancellationToken cancellationToken = default, string? separationModelId = null, double? decodedDuration = null)
     {
         StatusChanged?.Invoke(this, "running:" + logPrefix);
         var logPath = Path.Combine(Logs, $"{logPrefix}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
@@ -514,7 +513,7 @@ public sealed class BackendService(SettingsService settings)
                 try
                 {
                     outputs = ArtifactValidator.Collect(feature, output);
-                    if (separationModelId is not null) StemOutputValidation.Validate(separationModelId, outputs);
+                    if (separationModelId is not null) StemOutputValidation.Validate(separationModelId, outputs, decodedDuration);
                 }
                 catch (Exception ex)
                 {
@@ -576,7 +575,9 @@ public sealed class BackendService(SettingsService settings)
                 {
                     var entry = archive.CreateEntry(Path.GetRelativePath(Logs, path), CompressionLevel.Fastest);
                     using var writer = new StreamWriter(entry.Open());
-                    writer.Write(RedactDiagnostics(File.ReadAllText(path)));
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    writer.Write(RedactDiagnostics(reader.ReadToEnd()));
                 }
             }
             return new OperationResult(true, "diagnosticsExported", destination);
@@ -593,13 +594,15 @@ public sealed class BackendService(SettingsService settings)
         var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)] = "%USERPROFILE%",
-            [Environment.UserName] = "%USERNAME%",
             [settings.Current.LocalAiRoot] = "%AURORA_MODEL_ROOT%",
             [settings.Current.OutputRoot] = "%AURORA_OUTPUT_ROOT%",
             [settings.Current.ProjectsRoot] = "%AURORA_RECORDS_ROOT%"
         };
         foreach (var item in replacements.Where(x => !string.IsNullOrWhiteSpace(x.Key)).OrderByDescending(x => x.Key.Length))
             value = value.Replace(item.Key, item.Value, StringComparison.OrdinalIgnoreCase);
+        // Preserve usernames as substrings of unrelated words while redacting standalone account references.
+        if (!string.IsNullOrEmpty(Environment.UserName))
+            value = Regex.Replace(value, @"(?<![\p{L}\p{N}_])" + Regex.Escape(Environment.UserName) + @"(?![\p{L}\p{N}_])", "%USERNAME%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         return value;
     }
 
@@ -641,8 +644,8 @@ public sealed class BackendService(SettingsService settings)
 
     private void Stop(string key)
     {
-        activeModels.Remove(key);
-        workbenchInstances.Remove(key);
+        activeModels.TryRemove(key, out _);
+        workbenchInstances.TryRemove(key, out _);
         if (!processes.TryRemove(key, out var process)) return;
         try { if (!process.HasExited) process.Kill(true); } catch { }
         try { process.Dispose(); } catch { }
@@ -653,7 +656,6 @@ public sealed class BackendService(SettingsService settings)
     private async Task<OperationResult> WaitForUrlAsync(string key, string url, string message)
     {
         var token = navigationCancellation?.Token ?? CancellationToken.None;
-        processes.TryGetValue(key, out var launchedProcess);
         StatusChanged?.Invoke(this, "loading:" + message);
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(3) };
         var elapsed = Stopwatch.StartNew();
@@ -691,7 +693,6 @@ public sealed class BackendService(SettingsService settings)
         }
         finally
         {
-            if (token.IsCancellationRequested && startingKey == key && launchedProcess is not null && processes.TryGetValue(key, out var current) && ReferenceEquals(current, launchedProcess)) Stop(key);
             if (startingKey?.Equals(key, StringComparison.OrdinalIgnoreCase) == true) startingKey = null;
         }
     }
@@ -787,7 +788,8 @@ public sealed class BackendService(SettingsService settings)
 
     private OperationResult Missing(string name) => new(false, localization.Format("modelInstallRequired", name));
     private void WriteLog(string name, string text) { Directory.CreateDirectory(Logs); File.AppendAllText(Path.Combine(Logs, name), text + Environment.NewLine); }
-    private static void AppendLog(string path, string text) { try { File.AppendAllText(path, text + Environment.NewLine); } catch { } }
+    private static readonly object LogGate = new();
+    private static void AppendLog(string path, string text) { try { lock (LogGate) File.AppendAllText(path, text + Environment.NewLine); } catch { } }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MemoryStatusEx

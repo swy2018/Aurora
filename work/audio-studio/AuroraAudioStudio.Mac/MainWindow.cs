@@ -162,6 +162,7 @@ public sealed partial class MainWindow : Window
 
     private void RenderPage()
     {
+        modelProgressLabel = null;
         RefreshStorageBanner();
         title.Text = current == "workbench" ? text["workbenchCheck"] : text[current];
         subtitle.Text = IsModelStudio(current) ? L("从灵感到成品，一站完成生成、编辑与导出。") : MacWorkspace.Features.Contains(current) ? text[current + "Desc"]
@@ -230,7 +231,7 @@ public sealed partial class MainWindow : Window
         var content = VStack();
         var welcomeTitle = Txt(text["welcome"], 30, true); welcomeTitle.Foreground = OnAccent;
         var welcomeBody = Txt(L("六个功能互相独立，不需要先新建项目。选择功能后，再按提示添加素材、模型和输出位置。"), 15); welcomeBody.Foreground = OnAccent;
-        content.Children.Add(new Border { Background = Brush.Parse("#165F4D"), CornerRadius = new CornerRadius(14), Padding = new Thickness(26), Child = VStack(welcomeTitle, welcomeBody) });
+        content.Children.Add(new Border { Background = Accent, CornerRadius = new CornerRadius(14), Padding = new Thickness(26), Child = VStack(welcomeTitle, welcomeBody) });
         var features = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 12, RowSpacing = 12 };
         string[] titles = ["创作音乐", "制作配音", "克隆歌声", "拆分混音", "音频转 MIDI", "生成字幕"];
         string[] hints = ["文字到完整歌曲", "设计与克隆音色", "转换与克隆演唱音色", "人声与乐器分轨", "识别演奏与旋律", "视频语音到时间轴"];

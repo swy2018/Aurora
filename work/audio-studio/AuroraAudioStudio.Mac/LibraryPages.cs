@@ -35,8 +35,10 @@ public sealed partial class MainWindow
             if (task.Status == "running") item.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = task.Progress });
             item.Children.Add(Txt(task.Status is "running" or "preparing" or "waiting" ? L(task.Stage) : string.Join(" · ", new[] { task.Stage, task.Message }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Select(L)), 12));
             var taskActions = Row();
-            taskActions.Children.Add(ActionButton(text["openFolder"], () => OpenPathAsync(
-                Directory.Exists(task.OutputPath) ? task.OutputPath : Path.GetDirectoryName(File.Exists(task.OutputPath) ? task.OutputPath : task.InputPath)!)));
+            var directory = Directory.Exists(task.OutputPath) ? task.OutputPath : Path.GetDirectoryName(File.Exists(task.OutputPath) ? task.OutputPath : task.InputPath);
+            var openFolder = ActionButton(text["openFolder"], () => OpenPathAsync(directory!));
+            openFolder.IsEnabled = Directory.Exists(directory);
+            taskActions.Children.Add(openFolder);
             taskActions.Children.Add(ActionButton(L("查看日志"), () => File.Exists(task.LogPath)
                 ? OpenPathAsync(task.LogPath) : MessageAsync(task.Title, task.Message)));
             if (task.CanRetry && workspace.Engines.IsAvailable(task.ModelId)) taskActions.Children.Add(ActionButton("重试", async () =>

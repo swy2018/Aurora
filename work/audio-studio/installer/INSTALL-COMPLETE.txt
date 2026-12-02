@@ -4,7 +4,7 @@ Aurora Audio Studio 已安装完成。
 
 首次启动时，Aurora 默认使用 C:\LocalAI 模型目录和桌面“AI工作流”成品目录，你可以随时在设置中修改。模型更新会先检查并提示，大型权重必须确认后才会下载；不会创建开机启动项。
 
-卸载 Aurora 时，可以选择保留个人配置以便以后重装，或删除设置、日志、任务记录和更新缓存。模型目录、项目、成品文件以及用户自行保存的素材始终保留。
+卸载 Aurora 时保留个人配置、日志、任务记录和更新缓存，以便重新安装。模型目录、项目、成品文件以及用户自行保存的素材始终保留。
 
 项目主页：https://github.com/swy2018/Aurora-Audio-Studio
 问题反馈：https://github.com/swy2018/Aurora-Audio-Studio/issues

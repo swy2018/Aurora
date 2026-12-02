@@ -8,6 +8,9 @@ $setup = Start-Process -FilePath ([IO.Path]::GetFullPath($Installer)) -ArgumentL
 if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
 $executable = Join-Path $destination 'Aurora Audio Studio.exe'
 if (!(Test-Path -LiteralPath $executable)) { throw 'Installed executable is missing.' }
+# Check the installer payload, not only the build input tree. System prerequisites
+# belong to Setup and must not appear in the installed application runtime.
+& (Join-Path $PSScriptRoot 'Test-WindowsRuntime.ps1') -Runtime (Join-Path $destination 'Runtime') -SkipPrerequisites
 $state = Join-Path $EvidenceRoot 'State'
 [IO.Directory]::CreateDirectory($state) | Out-Null
 $settings = @{ Language='en-US'; AutoCheckAppUpdates=$false; AutoCheckModelUpdates=$false; LocalAiRoot=(Join-Path $state 'Models'); OutputRoot=(Join-Path $state 'Output'); ProjectsRoot=(Join-Path $state 'Projects') }

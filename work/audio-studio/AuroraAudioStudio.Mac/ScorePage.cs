@@ -40,6 +40,8 @@ public sealed partial class MainWindow
         var offset = new NumericUpDown { Minimum = 0, Maximum = 60, Value = 0, Increment = .05m };
         form.Children.Add(Field(L("scoreGrid"), grid)); form.Children.Add(Field(L("scoreBeats"), beats)); form.Children.Add(Field(L("scoreBeatUnit"), unit));
         form.Children.Add(originalTempo); form.Children.Add(Field(L("scoreTempo"), tempo)); form.Children.Add(Field(L("scoreKey"), key)); form.Children.Add(Field(L("scoreOffset"), offset));
+        if (document.ClosedAtTrackEnd + document.SkippedAtTrackEnd > 0)
+            form.Children.Add(Txt(workspace.Localization.Format("scoreRepaired", document.ClosedAtTrackEnd, document.SkippedAtTrackEnd), 12));
         if (document.MeterChanges) form.Children.Add(Txt(L("scoreMeterWarning"), 12));
         form.Children.Add(Txt(L("scoreParts"), 20, true));
         foreach (var part in document.Parts)
@@ -58,11 +60,14 @@ public sealed partial class MainWindow
         var busy = false; CancellationTokenSource? processing = null;
         ScoreExport? result = null;
         ScoreOptions Options() => new(Choice(grid), checked((int)(beats.Value ?? 4)), Choice(unit), originalTempo.IsChecked == true ? null : (double)(tempo.Value ?? 120), Choice(key), (double)(offset.Value ?? 0));
-        var check = ActionButton(L("scoreCheck"), () =>
+        var check = ActionButton(L("scoreCheck"), async () =>
         {
-            var arrangement = MidiScore.Prepare(document, Options());
+            if (busy) return;
+            busy = true; form.IsEnabled = false;
+            try {
+            var options = Options(); var arrangement = await Task.Run(() => MidiScore.Prepare(document, options));
             message.Text = workspace.Localization.Format("scoreSummary", arrangement.Parts.Count, arrangement.Parts.Sum(part => part.Removed), arrangement.Parts.Sum(part => part.OutOfRange));
-            return Task.CompletedTask;
+            } finally { busy = false; form.IsEnabled = true; }
         });
         form.Children.Add(check); form.Children.Add(Txt(L("scoreAudioHelp"), 12));
         var listen = ActionButton(L("scoreListen"), () => result is null ? Task.CompletedTask : PreviewAsync(result.Audio)); listen.IsEnabled = false;
@@ -72,9 +77,11 @@ public sealed partial class MainWindow
         cancel.Click += (_, _) => processing?.Cancel();
         var export = ActionButton(L("scoreExport"), async () =>
         {
+            if (busy) return;
+            busy = true; form.IsEnabled = false;
             try
             {
-                var options = Options(); MidiScore.Prepare(document, options);
+                var options = Options();
                 var folders = await dialog.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = L("scoreExport"), AllowMultiple = false });
                 if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
                 busy = true; form.IsEnabled = false; cancel.IsEnabled = true; progress.IsVisible = true;
@@ -82,7 +89,7 @@ public sealed partial class MainWindow
                 using var cancellation = new CancellationTokenSource(); processing = cancellation;
                 message.Text = L("scoreExporting");
                 result = await Task.Run(() => MidiScore.Export(document, options, folder, cancellation.Token));
-                message.Text = workspace.Localization.Format("scoreSummary", document.Parts.Count, result.RemovedNotes, result.RangeWarnings) + "\n" + result.Folder;
+                message.Text = workspace.Localization.Format("scoreSummary", result.PartCount, result.RemovedNotes, result.RangeWarnings) + "\n" + result.Folder;
             }
             catch (OperationCanceledException) { message.Text = L("scoreCanceled"); }
             catch (Exception ex) { message.Text = L(ex.Message); }

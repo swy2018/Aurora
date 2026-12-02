@@ -60,7 +60,7 @@ internal static class FunctionRegression
         using (var self = Process.GetCurrentProcess())
         {
             var processes = Field<ConcurrentDictionary<string, Process>>(backend, "processes");
-            var models = Field<Dictionary<string, string>>(backend, "activeModels");
+            var models = Field<IDictionary<string, string>>(backend, "activeModels");
             processes["voice"] = self; models["voice"] = "qwen3-tts-base";
             try
             {
@@ -130,7 +130,7 @@ internal static class FunctionRegression
         var server = Serve();
         using var self = Process.GetCurrentProcess();
         var processes = Field<ConcurrentDictionary<string, Process>>(backend, "processes");
-        var instances = Field<Dictionary<string, string>>(backend, "workbenchInstances");
+        var instances = Field<IDictionary<string, string>>(backend, "workbenchInstances");
         processes["voice"] = self; instances["voice"] = "this-launch";
         try
         {

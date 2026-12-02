@@ -50,7 +50,8 @@ public sealed partial class MainWindow
         {
             activity.Children.Add(Txt(modelActivity, 13, true));
             activity.Children.Add(new ProgressBar { Minimum = 0, Maximum = Math.Max(1, modelTotal), Value = modelCompleted, IsIndeterminate = modelTotal <= 1 });
-            activity.Children.Add(Row(Txt(modelLog, 12), ActionButton(L("取消"), () => { modelOperation?.Cancel(); return Task.CompletedTask; }, "cancel-model-operation")));
+            modelProgressLabel = Txt(modelLog, 12);
+            activity.Children.Add(Row(modelProgressLabel, ActionButton(L("取消"), () => { modelOperation?.Cancel(); return Task.CompletedTask; }, "cancel-model-operation")));
         }
         else if (modelLog.Length > 0) activity.Children.Add(Txt(modelLog, 12));
         Grid.SetRow(activity, 1); root.Children.Add(activity);

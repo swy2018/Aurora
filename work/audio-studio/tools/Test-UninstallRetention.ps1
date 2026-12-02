@@ -19,6 +19,7 @@ foreach ($relative in $retained) {
 $preferences = @('settings.json','tasks.json','utility-drafts.json','window-state.json')
 foreach ($name in $preferences) { [IO.File]::WriteAllText((Join-Path $data $name), '{}') }
 $before = @{}
+$retained += $preferences
 foreach ($relative in $retained) { $before[$relative] = (Get-FileHash -LiteralPath (Join-Path $data $relative)).Hash }
 $process = Start-Process -FilePath $uninstaller -WindowStyle Hidden -ArgumentList @('/VERYSILENT','/NORESTART','/REMOVEUSERDATA',"/LOG=`"$(Join-Path $AcceptanceRoot 'uninstall.log')`"") -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw "Uninstaller failed: $($process.ExitCode)" }
@@ -26,6 +27,5 @@ foreach ($relative in $retained) {
     $path = Join-Path $data $relative
     if (!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -cne $before[$relative]) { throw "User file changed: $relative" }
 }
-foreach ($name in $preferences) { if (Test-Path -LiteralPath (Join-Path $data $name)) { throw "Owned preference was not cleared: $name" } }
-[IO.File]::WriteAllText((Join-Path $AcceptanceRoot 'uninstall-retention.json'), (@{RetainedFiles=$retained;ClearedPreferences=$preferences;Passed=$true} | ConvertTo-Json))
+[IO.File]::WriteAllText((Join-Path $AcceptanceRoot 'uninstall-retention.json'), (@{RetainedFiles=$retained;PreservedPreferences=$preferences;Passed=$true} | ConvertTo-Json))
 'PASS actual installer/uninstaller preserves nested models, outputs, records and unrelated files.'

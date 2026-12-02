@@ -192,7 +192,7 @@ class LifecycleTests(unittest.TestCase):
         partial.parent.mkdir(parents=True)
         partial.write_bytes(self.data[:4])
         (self.base / "staging/.aurora-download-plan.json").write_text(json.dumps(dict(assets=[dict(url=spec["urls"][0]["url"], revision=spec["urls"][0]["md5"])], paths=["weights/model.bin"]), sort_keys=True))
-        response = io.BytesIO(self.data[4:]); response.status = 206
+        response = io.BytesIO(self.data[4:]); response.status = 206; response.headers = {"Content-Range": f"bytes 4-{len(self.data)-1}/{len(self.data)}"}
         with patch.object(d.urllib.request,"urlopen",return_value=response) as fetch:
             receipt = d.download(self.root,"unit-model")
             self.assertEqual(fetch.call_args.args[0].get_header("Range"),"bytes=4-")
@@ -203,10 +203,29 @@ class LifecycleTests(unittest.TestCase):
         spec = d.CATALOG["unit-model"]
         spec["assets"] = []
         spec["urls"] = [dict(url="https://example.test/weights", target="weights/model.bin", size=len(self.data), md5=hashlib.md5(self.data).hexdigest())]
-        response = io.BytesIO(b"corrupt"); response.status = 200
+        response = io.BytesIO(b"!" * len(self.data)); response.status = 200
         with patch.object(d.urllib.request,"urlopen",return_value=response):
-            with self.assertRaisesRegex(RuntimeError,"MD5"): d.download(self.root,"unit-model")
+            with self.assertRaisesRegex(ValueError,"校验"): d.download(self.root,"unit-model")
         self.assertFalse((self.base/"current").exists())
+
+    def test_short_eof_keeps_partial_and_416_restarts_once(self):
+        asset = dict(url="https://example.test/fixed", size=len(self.data), md5=hashlib.md5(self.data).hexdigest())
+        partial = self.root / "fixed.partial"
+        short = io.BytesIO(self.data[:3]); short.status = 200
+        with patch.object(d.urllib.request, "urlopen", return_value=short), self.assertRaises(IOError):
+            d.download_fixed_asset(asset, partial, "test", 0, len(self.data))
+        self.assertEqual(partial.read_bytes(), self.data[:3])
+        full = io.BytesIO(self.data); full.status = 200
+        with patch.object(d.urllib.request, "urlopen", side_effect=[d.urllib.error.HTTPError(asset["url"], 416, "range", {}, None), full]) as fetch:
+            d.download_fixed_asset(asset, partial, "test", 0, len(self.data))
+            self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(partial.read_bytes(), self.data)
+
+    def test_subtitle_cleaning(self):
+        from utility import normalized_segment
+        self.assertIsNone(normalized_segment(0, 1, "  "))
+        self.assertIsNone(normalized_segment(1, 1, "noise"))
+        self.assertEqual(normalized_segment(1, 1.0001, "a\n\nb"), dict(start=1.0, end=1.001, text="a b"))
 
     def test_uninstall_preserves_results(self):
         d.download(self.root,"unit-model")

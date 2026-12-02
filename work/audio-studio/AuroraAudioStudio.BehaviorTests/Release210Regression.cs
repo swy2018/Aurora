@@ -14,6 +14,21 @@ internal static class Release210Regression
             Console.WriteLine("PASS " + name);
         }
 
+        var queueSettings = new SettingsService(Path.Combine(root, "queue"));
+        var queue = new TaskQueueService(queueSettings);
+        var stateLock = typeof(TaskQueueService).GetField("stateGate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(queue)!;
+        var violations = 0;
+        queue.Changed += (_, _) => { if (Monitor.IsEntered(stateLock)) Interlocked.Increment(ref violations); };
+        queue.ProgressChanged += (_, _) => { if (Monitor.IsEntered(stateLock)) Interlocked.Increment(ref violations); };
+        await Task.WhenAll(Enumerable.Range(0, 24).Select(i => Task.Run(async () =>
+        {
+            var job = queue.Create("test", $"job-{i}", "subtitles", "", "fixture");
+            queue.Pause(); queue.Resume();
+            if (i % 3 == 0) queue.Cancel(job.Id);
+            else await queue.RunAsync(job, (_, _) => Task.FromResult(new OperationResult(true, "ok")));
+        }))).WaitAsync(TimeSpan.FromSeconds(30));
+        Check(violations == 0 && queue.Items.Count == 24 && new TaskQueueService(queueSettings).Items.Count == 24
+            && queue.Items.All(t => t.Status is AuroraTaskStates.Completed or AuroraTaskStates.Canceled), "concurrent submit/pause/resume/cancel persist all terminal jobs and notify outside the lock");
         var settingsRoot = Path.Combine(root, "settings");
         Directory.CreateDirectory(settingsRoot);
         var path = Path.Combine(settingsRoot, "settings.json");

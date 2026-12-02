@@ -45,7 +45,7 @@ def release(family):
 
 def installed_source(environment):
     receipt = environment / "aurora-runtime.json"
-    return json.loads(receipt.read_text()).get("source") if receipt.exists() else None
+    return json.loads(receipt.read_text(encoding="utf-8")).get("source") if receipt.exists() else None
 
 
 def check(environment, family):
@@ -56,10 +56,10 @@ def check(environment, family):
         package = PACKAGES[family][0].replace("-", "_")
         paths = list(environment.glob("lib/python*/site-packages/" + package + "-*.dist-info/METADATA"))
         if len(paths) == 1:
-            version = next((line[9:].strip() for line in paths[0].read_text().splitlines() if line.startswith("Version: ")), "")
+            version = next((line[9:].strip() for line in paths[0].read_text(encoding="utf-8").splitlines() if line.startswith("Version: ")), "")
             direct = paths[0].with_name("direct_url.json")
             if direct.exists():
-                info = json.loads(direct.read_text())
+                info = json.loads(direct.read_text(encoding="utf-8"))
                 if info.get("vcs_info", {}).get("vcs") != "git" or info.get("url", "").removesuffix(".git") != target["repository"].removesuffix(".git"):
                     raise ValueError("无法读取已安装版本")
                 local = dict(repository=target["repository"], commit=info["vcs_info"].get("commit_id", ""))

@@ -59,6 +59,7 @@ public sealed partial class ModelUpdateService
                 var direct = Path.Combine(Path.GetDirectoryName(metadata[0])!, "direct_url.json");
                 if (installed is null && File.Exists(direct))
                 {
+                    try {
                     using var document = JsonDocument.Parse(await File.ReadAllTextAsync(direct, token));
                     var info = document.RootElement;
                     if (!info.TryGetProperty("vcs_info", out var vcs) || vcs.GetProperty("vcs").GetString() != "git"
@@ -67,6 +68,7 @@ public sealed partial class ModelUpdateService
                     var sha = vcs.GetProperty("commit_id").GetString() ?? "";
                     if (!Regex.IsMatch(sha, "^[0-9a-fA-F]{40}$")) return new(false, "无法读取已安装版本", "unverified");
                     installed = new(latest.Repository, sha.ToLowerInvariant(), "", "");
+                    } catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException) { return new(false, "无法读取已安装版本", "unverified"); }
                 }
             }
         }

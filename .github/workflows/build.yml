@@ -26,7 +26,7 @@ jobs:
         run: python -m pip install filelock==4.0.7 huggingface_hub==1.33.0 tqdm==4.70.1
       - name: Environment and model lifecycle regression
         working-directory: work/audio-studio/AuroraAudioStudio.Mac/Runtime
-        run: python -B -m unittest test_environment test_lifecycle
+        run: python -B -m unittest test_environment test_lifecycle test_source_updates
 
   build:
     name: Build unsigned Windows installer

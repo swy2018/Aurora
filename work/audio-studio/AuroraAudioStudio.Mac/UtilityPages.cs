@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         var add = ActionButton(L("添加素材"), async () =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = L("添加素材"), AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType("Audio / Video") { Patterns = ["*.wav", "*.flac", "*.mp3", "*.m4a", "*.mp4", "*.mov", "*.aac", "*.ogg"], AppleUniformTypeIdentifiers = ["public.audio", "public.movie"] }] });
+                FileTypeFilter = [new FilePickerFileType("Audio / Video") { Patterns = MediaInputPolicy.Extensions(feature).Select(ext => "*" + ext).ToArray(), AppleUniformTypeIdentifiers = ["public.audio", "public.movie"] }] });
             var added = 0;
             foreach (var file in files)
             {

@@ -217,6 +217,7 @@ public sealed class MacRuntime : IDisposable
     public void Stop(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception ex) { Report(ex.Message); return; }
         lock (processes) processes.Remove(process);
     }
 
@@ -294,7 +295,7 @@ public sealed class MacRuntime : IDisposable
                 catch (TaskCanceledException) when (!token.IsCancellationRequested) { }
                 await Task.Delay(700, token);
             }
-            return new ModelWorkbenchConnection(uri, () => Stop(process), instance);
+            return new ModelWorkbenchConnection(uri, () => { Stop(process); lock (processes) { if (!processes.Contains(process)) process.Dispose(); } }, instance);
         }
         catch { Stop(process); throw; }
     }
@@ -331,6 +332,7 @@ public sealed class MacUtilityAdapter(MacRuntime runtime, SettingsService settin
         var input = await MediaInputPolicy.InspectAsync(draft.Source, settings.Current.LocalAiRoot, token);
         var output = OutputPath(settings.Current.OutputRoot, draft.Feature, draft.Source);
         string[]? outputs = null;
+        double? decodedSeconds = null;
         var message = "处理完成";
         var device = "unknown";
         var reporter = new InlineProgress<string>(line =>
@@ -344,6 +346,7 @@ public sealed class MacUtilityAdapter(MacRuntime runtime, SettingsService settin
                     {
                         if (kind.GetString() == "result")
                         {
+                            if (value.TryGetProperty("decoded_seconds", out var duration) && duration.ValueKind == JsonValueKind.Number) decodedSeconds = duration.GetDouble();
                             outputs = value.GetProperty("outputs").EnumerateArray().Select(x => x.GetString()!).ToArray();
                             if (value.TryGetProperty("message", out var resultMessage)) message = resultMessage.GetString() ?? message;
                             if (value.TryGetProperty("device", out var resultDevice)) device = resultDevice.GetString() ?? "unknown";
@@ -359,7 +362,11 @@ public sealed class MacUtilityAdapter(MacRuntime runtime, SettingsService settin
         await runtime.RunAsync(runtime.Python(runtime.Models[id].Family), [Path.Combine(runtime.Scripts, "utility.py"), "--root", runtime.Root, "--model", id, "--source", draft.Source, "--output", output, "--language", draft.SourceLanguage], reporter, token);
         if (outputs is null || outputs.Length == 0) throw new InvalidDataException("引擎没有返回有效结果。");
         foreach (var file in outputs) ArtifactValidator.Validate(file);
-        if (draft.Feature == "separation") StemOutputValidation.Validate(id, outputs, input.DurationSeconds);
+        if (draft.Feature == "separation")
+        {
+            if (decodedSeconds is not > 0 || !double.IsFinite(decodedSeconds.Value)) throw new InvalidDataException("分轨音频无效：" + id);
+            StemOutputValidation.Validate(id, outputs, decodedSeconds);
+        }
         runtime.RecordSuccessfulRun(id, device);
         return new OperationResult(true, message, output, Outputs: outputs, Device: device, InputInfo: input);
     }
