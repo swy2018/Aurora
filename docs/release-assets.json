@@ -1,7 +1,38 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-12-02T08:16:23.2857995+00:00",
+  "verifiedAt": "2026-12-02T16:52:26.8374346+00:00",
   "releases": [
+    {
+      "tag_name": "v2.1.0-beta.3",
+      "draft": false,
+      "prerelease": true,
+      "assets": [
+        {
+          "name": "Aurora-Audio-Studio-2.1.0-beta.3-Setup-x64.exe",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.1.0-beta.3/Aurora-Audio-Studio-2.1.0-beta.3-Setup-x64.exe",
+          "size": 428785474,
+          "digest": "sha256:b2ad9e17b716a7bcd256a1cfc29218f9c6f698a6ace68e85fef70bbb274cfbbd"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.1.0-beta.3-Setup-x64.exe.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.1.0-beta.3/Aurora-Audio-Studio-2.1.0-beta.3-Setup-x64.exe.sha256",
+          "size": 114,
+          "digest": "sha256:a4f3a48a382f89e2e276273fa67987477bf94cbed3e1c6358adc74de4f2a6017"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.1.0-beta.3-Source.zip",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.1.0-beta.3/Aurora-Audio-Studio-2.1.0-beta.3-Source.zip",
+          "size": 13693982,
+          "digest": "sha256:8013783ea981b54c6d2b84321b4ba2da9cdbd575699911a246794ec1e4839d36"
+        },
+        {
+          "name": "Aurora-Audio-Studio-2.1.0-beta.3-Source.zip.sha256",
+          "browser_download_url": "https://github.com/swy2018/Aurora-Audio-Studio/releases/download/v2.1.0-beta.3/Aurora-Audio-Studio-2.1.0-beta.3-Source.zip.sha256",
+          "size": 110,
+          "digest": "sha256:4f4e09fc83ae3c6442af71ce67e741d15f471d2c6d2fc57e50e0117c3450bafc"
+        }
+      ]
+    },
     {
       "tag_name": "v2.1.0-beta.2",
       "draft": false,
