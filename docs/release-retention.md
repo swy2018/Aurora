@@ -10,6 +10,12 @@
 
 以上规则用于后续发布，优先于下方历史记录中的旧保留方案。
 
+## 2026-12-04 · Windows 2.1.0 正式版清理
+
+已退役 `v2.1.0-beta.1`、`v2.1.0-beta.2`、`v2.1.0-beta.3` 和 `v2.0.2-beta.1` 的发布记录及其 18 个附件。旧下载链接失效；对应 Git 标签仍可用于查阅源码。历史正式版和附件未变。
+
+目前没有单独分发的 Beta 安装包。正式和 Beta 两个通道在 Windows 上都提供 [2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0)，在 Mac 上都提供 [2.0.1](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.0.1)。已安装的 Beta 不会因退役而被卸载或降级。
+
 ## 2026-10-09 · 2.0.2-beta.1 Mac 补包
 
 Windows 与 Mac Beta 均提供 2.0.2-beta.1，Stable Latest 维持 2.0.1；原正式发布与完整 Git 历史保留。本机 Mac 的约定为交付产物仅留最新安装包，源码、本地 Git、工具链、凭据及用户数据保留；本次旧安装包、隔离模型下载与测试中间文件按新清单取得批准后清理。必要验收结论见 [Mac 原生验收](validation-mac-2.0.2-beta.1.md)，不另行保留本地发布证据副本。
