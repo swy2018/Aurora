@@ -53,6 +53,15 @@ internal static class FunctionRegression
         Check(!WorkbenchReadiness.IsReady(config, "other-launch"), "another engine instance is rejected");
         Check(!WorkbenchReadiness.IsReady(config.Replace("\"backend_fn\":true", "\"backend_fn\":false"), "this-launch"), "unwired audio controls do not count as a workbench");
         Check(!WorkbenchReadiness.IsReady("<html>empty</html>", "this-launch"), "ordinary HTML is not a workbench config");
+        var originalLanguage = settings.Current.Language;
+        var activityText = new LocalizationService(settings);
+        foreach (var language in new[] { "en-US", "ja-JP", "zh-TW" })
+        {
+            settings.Current.Language = language;
+            Check(new[] { "工作区已准备，可以添加素材。", "素材列表已清空。", "活动记录已清空。" }.All(message => activityText.Translate(message) != message),
+                "authored activity messages follow " + language);
+        }
+        settings.Current.Language = originalLanguage;
         var backend = new BackendService(settings);
         Check(backend.WorkbenchReadyScript("voice") is null, "stopped workbench has no readiness script and does not throw");
         foreach (var (body, expected) in new[] { (config, true), ("<html>empty</html>", false), (config.Replace("this-launch", "old-launch"), false) })
