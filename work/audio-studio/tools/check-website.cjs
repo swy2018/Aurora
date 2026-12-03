@@ -20,7 +20,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   let browser;
   const results = [];
   try {
-    browser = await chromium.launch({ channel:'msedge', headless:true });
+    browser = await chromium.launch({ channel:process.env.AURORA_BROWSER_CHANNEL || 'msedge', headless:true });
     for (const [width, height] of [[1440,1000], [390,844]]) {
       const context = await browser.newContext({ viewport: { width, height } });
       await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -32,7 +32,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await page.locator('#tab-transcription').click();
         await page.locator('#workflow-description').waitFor();
         const text = await page.locator('#workflow-description').innerText();
-        if (!text.includes('MusicXML') || !text.includes('Windows 2.1')) throw Error('Score copy is absent');
+        if (!text.includes('MusicXML') || !text.includes('Windows / Mac 2.1')) throw Error('Score copy is absent');
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         if (overflow) throw Error('Horizontal page overflow at ' + width);
         await page.locator('#workflow-panel').scrollIntoViewIfNeeded();
@@ -41,13 +41,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await page.locator('#download-channel').selectOption('stable');
         for (const platform of ['windows','mac']) {
           const href = await page.locator('#download-' + platform).getAttribute('href');
-          if (!href.includes(platform === 'windows' ? '/v2.1.0/' : '/v2.0.1/')) throw Error('Stable download changed: ' + href);
+          if (!href.includes(platform === 'windows' ? '/v2.1.0/' : '/v2.1.0/')) throw Error('Stable download changed: ' + href);
         }
         await page.locator('#download-channel').selectOption('beta');
         for (const platform of ['windows','mac']) {
           if (await page.locator('#checksum-' + platform).isHidden()) throw Error('Missing beta checksum');
         }
-        results.push({ width, language, screenshot, horizontalOverflow:false, stable:{windows:'2.1.0',mac:'2.0.1'}, betaSource:'existing verified local snapshot' });
+        results.push({ width, language, screenshot, horizontalOverflow:false, stable:{windows:'2.1.0',mac:'2.1.0'}, betaSource:'existing verified local snapshot' });
       }
       if (errors.length) throw Error(errors.join('\n'));
       await context.close();

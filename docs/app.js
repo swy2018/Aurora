@@ -6,7 +6,7 @@ music: [['从文字到完整歌曲','From words to a complete song'],['输入创
 voice: [['给文字一个声音','Give your words a voice'],['选择专业音色、设计新声音，或使用有授权的参考音频进行声音克隆。','Choose a preset voice, design a voice, or clone from an authorized reference recording.'],['文字与可选参考音频','Text and optional reference audio'],'Qwen3-TTS / F5-TTS',['配音音频','Speech audio']],
 singing: [['保留演唱，转换音色','Keep the performance. Change the voice.'],['准备源歌曲与有授权的参考音频，在歌声工作台中进行音色转换。','Use a source performance and an authorized reference to convert the singing voice.'],['源歌曲与参考音频','Song and reference audio'],'Seed-VC 44.1k',['转换后的音频','Converted audio']],
 separation: [['把混音拆开，继续创作','Separate the mix. Keep creating.'],['从人声与伴奏二轨到多乐器分轨，按任务选择引擎，在成品库导出独立音轨。','Choose vocals and accompaniment or multiple instrument stems, then export the separate tracks.'],['音频或视频素材','Audio or video'],'BS-RoFormer / Demucs',['独立 WAV 音轨','Separate WAV stems']],
-transcription: [['从演奏到 MIDI 与乐谱','From a performance to MIDI and notation'],['选择适合钢琴、旋律或多乐器的模型生成 MIDI。Windows 2.1 还可整理声部、导出 MusicXML 并回放校对；演奏前仍需人工复核。','Choose piano, melody, or multi-instrument transcription. Windows 2.1 also prepares parts, exports MusicXML and plays reference audio. Human review is still required before performance.'],['演奏录音','Recorded performance'],'TransKun / YourMT3+ / Piano / Basic Pitch',['标准 MIDI · Windows 2.1 乐谱整理','Standard MIDI · Score preparation on Windows 2.1']],
+transcription: [['从演奏到 MIDI 与乐谱','From a performance to MIDI and notation'],['选择适合钢琴、旋律或多乐器的模型生成 MIDI。Windows / Mac 2.1 还可整理声部、导出 MusicXML 并回放校对；演奏前仍需人工复核。','Choose piano, melody, or multi-instrument transcription. Windows / Mac 2.1 also prepares parts, exports MusicXML and plays reference audio. Human review is still required before performance.'],['演奏录音','Recorded performance'],'TransKun / YourMT3+ / Piano / Basic Pitch',['标准 MIDI · Windows / Mac 2.1 乐谱整理','Standard MIDI · Score preparation on Windows / Mac 2.1']],
 subtitles: [['把语音变成时间轴','Turn speech into a timeline'],['识别音视频里的语音，生成字幕；预览后保存副本，或交给 Subtitle Edit 校对。','Transcribe audio or video into subtitles, then save a reviewed copy or edit in Subtitle Edit.'],['音频或视频素材','Audio or video'],'Whisper / Subtitle Edit',['SRT 与转写数据','SRT and transcription data']]
 };
 let language = 'zh', feature = 'music', releases = null, releaseError = false, releaseSource = '', models = [];
@@ -16,7 +16,7 @@ function renderFeature() {
 const row = featureData[feature], index = language === 'en' ? 1 : 0;
 $('#workflow-title').textContent = row[0][index]; $('#workflow-description').textContent = row[1][index];
 $('#workflow-input').textContent = row[2][index]; $('#workflow-engine').textContent = row[3]; $('#workflow-output').textContent = row[4][index];
-$('#workflow-image').src = 'assets/mac-2.0.1-' + feature + '.jpg';
+$('#workflow-image').src = 'assets/mac-2.1.0-' + feature + '.png';
 $('#workflow-image').alt = t('Aurora Mac 实机界面：','Real Aurora Mac screen: ') + $('#tab-' + feature).textContent;
 $('#workflow-image-link').href = $('#workflow-image').getAttribute('src');
 $('#workflow-panel').setAttribute('aria-labelledby','tab-' + feature);

@@ -14,11 +14,11 @@
   </p>
 </div>
 
-![Aurora Mac 实机首页](docs/assets/mac-2.0.1-home.jpg)
+![Aurora Mac 实机首页](docs/assets/mac-2.1.0-home.png)
 
-Aurora 2.0 面向 Windows 与 macOS 的本地音频创作。上图为 Mac 2.0.1 实机界面；各平台可下载版本见下表。
+Aurora 2.1 面向 Windows 与 macOS 的本地音频创作。上图为 Mac 2.1.0 实机界面；各平台可下载版本见下表。
 
-[六个功能界面](https://swy2018.github.io/Aurora-Audio-Studio/#workflows) · [设置界面](docs/assets/mac-2.0-settings.png) · [关于界面](docs/assets/mac-2.0-about.png)
+[六个功能界面](https://swy2018.github.io/Aurora-Audio-Studio/#workflows) · [设置界面](docs/assets/mac-2.1.0-settings.png) · [关于界面](docs/assets/mac-2.1.0-about.png)
 
 Aurora 将音乐生成、配音与声音克隆、歌声转换、音轨分离、MIDI 扒谱和字幕制作整合到一个本地工作台。选择所需功能即可开始，素材、任务与成品集中管理。
 
@@ -27,22 +27,24 @@ Aurora 将音乐生成、配音与声音克隆、歌声转换、音轨分离、M
 | | Windows | macOS |
 |---|---|---|
 | 系统 | Windows 10 / 11 x64 | macOS 26+ · Apple Silicon |
-| 安装包 | `Aurora-Audio-Studio-2.1.0-Setup-x64.exe` | `Aurora-Audio-Studio-2.0.1-arm64.dmg` |
-| 获取 | [正式版下载](https://github.com/swy2018/Aurora-Audio-Studio/releases/latest) | [Mac 2.0.1 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.0.1) |
+| 安装包 | `Aurora-Audio-Studio-2.1.0-Setup-x64.exe` | `Aurora-Audio-Studio-2.1.0-arm64.dmg` |
+| 获取 | [正式版下载](https://github.com/swy2018/Aurora-Audio-Studio/releases/latest) | [Mac 2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) |
 | Beta 通道 | 当前与 Windows 正式版相同 | [Mac Beta 下载入口](https://swy2018.github.io/Aurora-Audio-Studio/#download) |
 | 安装 | 运行标准安装程序 | 打开 DMG，拖入 Applications |
 | 加速 | NVIDIA RTX 推荐，依模型要求 | Apple Silicon 的 MPS / MLX 或 CPU，依模型实现 |
 | 指南 | [Windows 使用说明](work/audio-studio/README-给音乐人的使用说明.md) | [Mac 使用说明](docs/macOS-user-guide.md) |
 
-请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 正式版为 2.1.0，Mac 正式版为 2.0.1。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
+Mac 对应源码为 Release 中的 `2.1.0-macOS-Source.zip`；普通 `Source.zip` 对应原始发布标签。
+
+请选择与你的系统匹配的安装包；同名 `.sha256` 文件用于校验下载完整性。Windows 正式版为 2.1.0，Mac 正式版为 2.1.0。模型按需安装，不随安装包捆绑。各平台签名说明见[代码签名政策](CODE_SIGNING_POLICY.md)。
 
 日常使用推荐下载正式版。如需体验预发布功能，可在更新设置中选择 Beta 通道。
 
-Windows 正式版为 2.1.0；Mac 正式版为 2.0.1。Beta 通道按平台选择最新可用版本（包括后续正式版）。详见[版本保留说明](docs/release-retention.md)。
+Windows 正式版为 2.1.0；Mac 正式版为 2.1.0。Beta 通道按平台选择最新可用版本（包括后续正式版）。详见[版本保留说明](docs/release-retention.md)。
 
-Windows 2.1.0 整合乐谱整理和工作台改进，修复取消后立即关窗的问题。见[正式版验收范围](docs/validation-2.1.0.md)。Mac 新版待原生构建及验收。
+Windows 2.1.0 整合乐谱整理和工作台改进，修复取消后立即关窗的问题。见[正式版验收范围](docs/validation-2.1.0.md)。Mac 2.1.0 已完成原生构建、代表性功能验收与公证。
 
-Mac 推荐 [2.0.1 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.0.1)。Mac 适用于 Apple Silicon / macOS 26+，已完成实机验收、Developer ID 签名与 Apple 公证。[Windows 验收范围](docs/validation-2.1.0.md) · [Mac 验收记录](docs/validation-mac-2.0.1.md)。
+Mac 推荐 [2.1.0 正式版](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0)。Mac 适用于 Apple Silicon / macOS 26+，已完成实机验收、Developer ID 签名与 Apple 公证。[Windows 验收范围](docs/validation-2.1.0.md) · [Mac 验收记录](docs/validation-mac-2.1.0.md)。
 
 ### 正式版与测试版更新
 
@@ -59,17 +61,18 @@ Mac 推荐 [2.0.1 正式版](https://github.com/swy2018/Aurora-Audio-Studio/rele
 <!-- current-packages:end -->
 
 <!-- release-notes-zh:start -->
-- Windows 支持整理多轨 MIDI、导出 MusicXML 和回放校对，保留原始文件。
-- 修复取消分轨后立即关窗可能误报失败的问题：等待引擎和任务记录完成后再关闭。
-- 改进工作台停止提示、分轨时长校验和模型来源检查；卸载保留用户数据。
-- 提供 Windows x64 未签名安装包与完整源码。Mac 正式版仍为 2.0.1；缺 VC++/WebView2 的裸机首装待验。
+- Windows 与 Mac 支持整理多轨 MIDI、导出 MusicXML 和回放校对，保留原始文件。
+- 修复取消分轨后立即关窗可能误报失败的问题，等待引擎和任务记录完成后再关闭。
+- Mac 修复分轨 WAV 时长检查中的变量遮蔽错误；兼容更新后的随包工具。
+- 提供 Windows x64 未签名安装包、已签名并公证的 Apple Silicon Mac 安装包及各自对应源码。缺 VC++/WebView2 的 Windows 裸机首装仍待验。
+- 改进工作台停止提示与模型来源检查；Windows 卸载继续保留用户数据。
 <!-- release-notes-zh:end -->
 
 模型中心分别显示文件状态和运行记录。成功完成任务后，会记录模型版本、时间及计算设备。“仅模型管理”表示支持下载与维护，但不能在 Aurora 内生成内容。可选模型的兼容性与运行表现取决于具体设备，请先使用短素材确认。
 
 恢复任务时会使用保留的素材与参数重新处理，不会从中断步骤继续计算。模型下载在版本未变且来源支持续传时可继续；模型更新保留原文件与运行环境，以便回退，不自动删除旧模型。
 
-音频可在成品库试听和导出；MIDI 可交给默认音乐软件编辑。Windows 2.1 新增乐谱整理、MusicXML 导出与合成音色校对回放，不替代专业制谱软件。SRT 可编辑后保存副本，已安装 Subtitle Edit 时也可交给它校对。
+音频可在成品库试听和导出；MIDI 可交给默认音乐软件编辑。Windows 与 Mac 2.1 新增乐谱整理、MusicXML 导出与合成音色校对回放，不替代专业制谱软件。SRT 可编辑后保存副本，已安装 Subtitle Edit 时也可交给它校对。
 
 ## 工作流
 
@@ -197,9 +200,9 @@ Aurora Audio Studio 以 [GNU General Public License v3.0](LICENSE) 开源。模�
 
 ## English
 
-Aurora Audio Studio brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local workspace for Windows and macOS. Windows Stable is 2.1.0; Mac Stable remains 2.0.1. The Mac package is Developer ID signed and notarized. Screenshots show the Mac 2.0.1 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
+Aurora Audio Studio brings music, voice, singing, stem separation, MIDI transcription, and subtitles into one local workspace for Windows and macOS. Windows Stable is 2.1.0; Mac Stable is 2.1.0. The Mac package is Developer ID signed and notarized. Screenshots show the Mac 2.1.0 interface. See the platform table above, the [Mac guide](docs/macOS-user-guide.md), and the [Mac build and distribution guide](docs/macOS-release.md).
 
-[Windows 2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) provides the Windows installer and full source. [Mac Stable 2.0.1](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.0.1) remains the native Mac download. See the [acceptance scope](docs/validation-2.1.0.md).
+[Windows 2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) provides the Windows installer and full source. [Mac Stable 2.1.0](https://github.com/swy2018/Aurora-Audio-Studio/releases/tag/v2.1.0) provides the native Mac download. See the [acceptance scope](docs/validation-2.1.0.md).
 
 Choose Stable or Beta in Settings and save. Stable is the default; Beta includes prereleases and subsequent stable versions. Updates download and verify the package for your platform before installer handoff. Switching from Beta to Stable never silently downgrades. Beta releases are intended for users who want early access; back up important settings before upgrading.
 
@@ -210,13 +213,14 @@ Successful app installation no longer retains an old app copy. Replacement failu
 ### Current release notes
 
 <!-- release-notes-en:start -->
-- Prepare multitrack MIDI scores, export MusicXML and audition arrangements without changing the original files.
-- Closing after canceling stem separation now waits for the engine and task records instead of marking the task failed.
-- Improved workbench messages, stem duration validation and model source checks. Uninstall preserves user data.
-- Unsigned Windows x64 installer and full source. Mac Stable remains 2.0.1. A first install without VC++/WebView2 remains untested.
+- Windows and Mac prepare multitrack MIDI scores, export MusicXML and audition arrangements without changing original files.
+- Closing after canceling stem separation waits for the engine and task records instead of marking the task failed.
+- Mac fixes a shadowed WAV reader in stem duration validation and supports updated bundled tools.
+- Unsigned Windows x64 installer, signed and notarized Apple Silicon Mac package, and matching source archives. Windows first installation without VC++/WebView2 remains untested.
+- Improved workbench stop messages and model source checks; Windows uninstall preserves user data.
 <!-- release-notes-en:end -->
 
-Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows 2.1 adds MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.
+Read the [capability matrix](docs/capabilities.json) and [Mac release requirements](docs/macOS-release.md) for exact scope. Download-only models are not runnable workbenches. Retrying an interrupted task restarts inference from its saved inputs and parameters. Windows and Mac 2.1 add MusicXML export and synthesized reference playback; professional notation editing still requires a notation application. Audio playback and subtitle-copy editing are available in Results.
 
 ### Local by design
 
