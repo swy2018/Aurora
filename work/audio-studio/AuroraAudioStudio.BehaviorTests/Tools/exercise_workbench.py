@@ -1,5 +1,6 @@
 """Opt-in acceptance through the same Gradio callbacks used by the embedded UI."""
 import json
+import os
 from pathlib import Path
 import sys
 from gradio_client import Client, handle_file
@@ -27,7 +28,7 @@ elif feature == "voice":
     else:
         result = client.predict(handle_file(source), "Aurora audio studio. This is a short local voice test.", False, "Aurora audio studio. The voice clone test is complete.", "English", api_name=endpoint)
 elif feature == "singing":
-    result = client.predict(handle_file(source), handle_file(source), 10, 1.0, 0.7, True, 0, api_name="/predict")
+    result = client.predict(handle_file(source), handle_file(os.environ.get("AURORA_QA_TARGET_REFERENCE") or source), 10, 1.0, 0.7, True, 0, api_name="/predict")
 else:
     endpoint = "/generation_wrapper"
     parameters = api["named_endpoints"][endpoint]["parameters"]

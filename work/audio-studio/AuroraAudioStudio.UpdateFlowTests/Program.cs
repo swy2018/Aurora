@@ -280,7 +280,9 @@ Require(modelUpdateSource.Contains("IsProgressNoise", StringComparison.Ordinal)
 Require(taskQueueSource.Contains("if (task.Status == AuroraTaskStates.Canceled)", StringComparison.Ordinal), "A queued task canceled before execution must never be reset to waiting and run later.");
 var cancelHandler = Regex.Match(mainPageSource, @"private (?:async )?void CancelTaskButton_Click[\s\S]*?\n    }").Value;
 Require(!cancelHandler.Contains("backend.StopAll()", StringComparison.Ordinal), "Canceling one task must not stop an unrelated workbench or another queued task.");
-Require(mainPageSource.Contains("entry.Task.Feature, entry.Task.InputPath, entry.Task.ModelId", StringComparison.Ordinal), "Queued work must execute its immutable task feature and model even after navigation changes.");
+Require(mainPageSource.Contains("RunAndRecordUtilityAsync(entry.Task)", StringComparison.Ordinal)
+    && mainPageSource.Contains("backend.RunUtilityAsync(job.Feature, job.InputPath, job.ModelId", StringComparison.Ordinal),
+    "Queued work must execute its immutable task feature and model even after navigation changes.");
 Require(mainPageXaml.Contains("IsEnabled=\"{Binding CanCancel}\"", StringComparison.Ordinal)
     && mainPageXaml.Contains("IsEnabled=\"{Binding CanRetry}\"", StringComparison.Ordinal), "Task actions must reflect whether each task can be canceled or retried.");
 Require(modelUpdateSource.Contains("EnsureHuggingFaceBootstrapAsync", StringComparison.Ordinal), "Hugging Face downloads must bootstrap independently instead of depending on an installed Qwen runtime.");

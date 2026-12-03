@@ -116,6 +116,12 @@ jobs:
         run: |
           & ./work/audio-studio/tools/Test-UninstallRetention.ps1 -AcceptanceRoot "$env:RUNNER_TEMP/Aurora-installed-acceptance"
 
+      - name: Verify stable installer upgrades published 2.0.1 in place
+        if: github.event_name == 'workflow_dispatch' && env.AURORA_VERSION == '2.1.0'
+        shell: pwsh
+        run: |
+          & ./work/audio-studio/tools/Test-HostedStableUpgrade.ps1 -Installer "publish/ci-installer/Aurora-Audio-Studio-$env:AURORA_VERSION-Setup-x64.exe" -Version $env:AURORA_VERSION
+
       - name: Create SHA-256 checksum
         shell: pwsh
         run: |

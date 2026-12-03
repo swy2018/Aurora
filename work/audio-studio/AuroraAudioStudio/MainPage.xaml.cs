@@ -32,6 +32,8 @@ public sealed partial class MainPage : Page
     private FileSystemWatcher? activityWatcher;
     private readonly WorkbenchActivityService workbenchActivities;
     private bool utilitySubmissionBusy;
+    // UI-thread owned. Each operation includes process exit, log drain and project persistence.
+    private readonly HashSet<Task> utilityOperations = [];
     private bool syncingTrackMode;
     private bool refreshingPickerText;
     private bool syncingSafeMode;
@@ -717,6 +719,7 @@ public sealed partial class MainPage : Page
                 project.Parameters["sourceLanguage"] = sourceLanguage;
                 projects.LinkSource(project, source.Path);
                 await projects.SaveAsync(project);
+                cancellation.Token.ThrowIfCancellationRequested();
                 var task = taskQueue.Create(project.Id, $"{submittedTitle} · {source.Name}", submittedFeature, source.Path, model, preset, sourceLanguage, trackMode);
                 batchTaskIds.Add(task.Id);
                 batch.Add((project, task));
@@ -728,9 +731,7 @@ public sealed partial class MainPage : Page
                 cancellation.Token.ThrowIfCancellationRequested();
                 var entry = batch[index];
                 if (feature == submittedFeature) UtilityStatusText.Text = localization.Format("batchProcessing", index + 1, batch.Count, Path.GetFileName(entry.Task.InputPath));
-                var result = await taskQueue.RunAsync(entry.Task, (progress, token) => backend.RunUtilityAsync(entry.Task.Feature, entry.Task.InputPath, entry.Task.ModelId, entry.Task.SourceLanguage, progress, token, entry.Task.TrackMode));
-                await projects.CompleteTaskAsync(entry.Project.Id, entry.Task);
-                if (result.Success) catalog.RecordSuccessfulRun(entry.Task.ModelId, entry.Task.Device);
+                var result = await RunAndRecordUtilityAsync(entry.Task);
                 AppendUtilityLog(result.Success ? "batchItemCompleted" : "batchItemFailed", Path.GetFileName(entry.Task.InputPath));
             }
             var completed = batch.Count(x => x.Task.Status == AuroraTaskStates.Completed);
@@ -1634,10 +1635,9 @@ public sealed partial class MainPage : Page
         }
         if (settings.Current.SafeMode)
         {
-            var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
-            var queued = taskQueue.CancelAllAsync();
-            workbenchStartupCancellation?.Cancel(); backend.StopAll();
-            await RunUiActionAsync(() => Task.WhenAll(batch, queued));
+            SafeModeToggle.IsEnabled = false;
+            try { await RunUiActionAsync(CancelUtilitiesAndStopEnginesAsync); }
+            finally { SafeModeToggle.IsEnabled = true; }
         }
         UpdateUtilityRunState();
         SetStatus(settings.Current.SafeMode ? "安全模式已启用。" : "安全模式已关闭，创作引擎可以启动。 ");
@@ -1684,9 +1684,7 @@ public sealed partial class MainPage : Page
         try
         {
             // Resume the retained record: a double click cannot create duplicate jobs.
-            var result = await taskQueue.RetryAsync(old, (progress, token) => backend.RunUtilityAsync(old.Feature, old.InputPath, old.ModelId, old.SourceLanguage, progress, token, old.TrackMode));
-            await projects.CompleteTaskAsync(old.ProjectId, old);
-            if (result.Success) catalog.RecordSuccessfulRun(old.ModelId, old.Device);
+            var result = await RunAndRecordUtilityAsync(old, retry: true);
             FooterStatus.Text = localization.Translate(result.Message);
         }
         catch (Exception ex) { FooterStatus.Text = ex.Message; }
@@ -1928,10 +1926,33 @@ public sealed partial class MainPage : Page
         activityWatcher?.Dispose();
         resultWatcher?.Dispose();
         inputInspection?.Cancel();
+        return CancelUtilitiesAndStopEnginesAsync();
+    }
+
+    private async Task<OperationResult> RunAndRecordUtilityAsync(AuroraTaskRecord job, bool retry = false)
+    {
+        Task<OperationResult> Execute(IProgress<TaskExecutionProgress> progress, CancellationToken token) =>
+            backend.RunUtilityAsync(job.Feature, job.InputPath, job.ModelId, job.SourceLanguage, progress, token, job.TrackMode);
+        async Task<OperationResult> Run()
+        {
+            var result = await (retry ? taskQueue.RetryAsync(job, Execute) : taskQueue.RunAsync(job, Execute));
+            await projects.CompleteTaskAsync(job.ProjectId, job);
+            if (result.Success) catalog.RecordSuccessfulRun(job.ModelId, job.Device);
+            return result;
+        }
+        var operation = Run();
+        utilityOperations.Add(operation);
+        try { return await operation; }
+        finally { utilityOperations.Remove(operation); }
+    }
+
+    private async Task CancelUtilitiesAndStopEnginesAsync()
+    {
         var batch = utilityBatchCancellation?.CancelAsync() ?? Task.CompletedTask;
         workbenchStartupCancellation?.Cancel();
         var queued = taskQueue.CancelAllAsync();
-        backend.StopAll();
-        return Task.WhenAll(batch, queued);
+        // Cancellation callbacks alone do not mean the worker has released its Process.
+        try { await Task.WhenAll(utilityOperations.Append(batch).Append(queued).ToArray()); }
+        finally { backend.StopAll(); }
     }
 }

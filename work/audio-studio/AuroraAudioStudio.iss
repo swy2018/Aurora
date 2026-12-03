@@ -1,6 +1,6 @@
 #define MyAppName "Aurora Audio Studio"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.0-beta.3"
+  #define MyAppVersion "2.1.0"
 #endif
 #ifndef PublishFolder
   #define PublishFolder "Aurora-Audio-Studio-" + MyAppVersion

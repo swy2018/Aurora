@@ -39,7 +39,8 @@ internal static class EngineIntegration
                 Console.WriteLine(JsonSerializer.Serialize(result));
                 if (!result.Success) throw new Exception(result.Message);
                 var clientRuntime = feature == "singing" ? Path.Combine(settings.Current.LocalAiRoot, "Seed-VC", ".venv")
-                    : feature == "music" ? Path.Combine(settings.Current.LocalAiRoot, "ACE-Step-1.5", ".venv")
+                    : feature == "music" ? Path.Combine(settings.Current.LocalAiRoot, "ACE-Step-1.5",
+                        File.Exists(Path.Combine(settings.Current.LocalAiRoot, "ACE-Step-1.5", "python_embeded", "python.exe")) ? "python_embeded" : ".venv")
                     : model == "f5-tts" ? Path.Combine(settings.Current.LocalAiRoot, "AudioTools", "f5-tts-env")
                     : Path.Combine(settings.Current.LocalAiRoot, "Qwen3-TTS", "Python312");
                 var python = RuntimeEnvironment.PythonPath(RuntimeEnvironment.Resolve(clientRuntime));

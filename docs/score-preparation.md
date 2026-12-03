@@ -1,6 +1,6 @@
 # MIDI 乐谱整理 / MIDI score preparation
 
-适用范围：Windows 2.1.0-beta.2 及同版本 Mac 源码。Mac 安装包需另行原生验收；旧 Mac 下载包不包含这一入口。
+适用范围：Windows 2.1.0 正式版及同版本 Mac 源码。Mac 安装包需另行原生验收；旧 Mac 下载包不包含这一入口。
 
 在“AI 扒谱（MIDI）”页选择“整理 MIDI 为乐谱”，可同时选取多个 `.mid` / `.midi` 文件；也可从成品库打开一个 MIDI 后进入整理。多个输入须使用同一时间起点。文件名和声部名会用于新总谱，原文件始终只读。若音轨末尾有未关闭的音符，会在轨尾补足有时长的音符；无法确定正时长的会跳过。两类数量均在界面和导出报告中列出。
 
@@ -19,6 +19,6 @@
 
 ## English
 
-Windows 2.1.0-beta.1 adds **Prepare MIDI score** on the Transcription page and in MIDI result previews. Select synchronized MIDI files, choose a rhythm grid/meter/key/offset, and review each part's name, instrument and range. Original files are read-only. Melody or four-note chord simplification is opt-in.
+Windows 2.1.0 includes **Prepare MIDI score** on the Transcription page and in MIDI result previews. Select synchronized MIDI files, choose a rhythm grid/meter/key/offset, and review each part's name, instrument and range. Original files are read-only. Melody or four-note chord simplification is opt-in.
 
 Each export creates a new folder with MusicXML 4.0, arranged MIDI, synthesized reference audio and a JSON arrangement receipt. The score is concert pitch. Open MusicXML in your notation application and use the reference player to check rhythm/pitch. This is not a full notation editor or a claim of performance-ready transcription. The selected meter is fixed; expressive controls remain in original MIDI. Check local paths in the receipt before sharing. Mac source includes the workflow, but a Mac binary requires separate native acceptance.

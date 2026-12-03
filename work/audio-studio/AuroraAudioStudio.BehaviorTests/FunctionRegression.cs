@@ -107,7 +107,10 @@ internal static class FunctionRegression
         Check(silent.Contains("cancellation.Token.ThrowIfCancellationRequested()") && !silent.Contains("CancellationToken.None") && silent.Contains("updateFlow.End()"), "UI contract: canceled silent check cannot write results and releases its lock");
         var disabled = xaml.Descendants().Where(e => e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value is "AutoReleaseToggle" or "AutoReleaseSettingsToggle")).ToArray();
         Check(disabled.Length == 2 && disabled.All(e => e.Attribute("IsEnabled")?.Value == "False"), "UI contract: unsupported automatic release is not actionable");
-        Check(main.Contains("syncingTrackMode") && main.Contains("token, old.TrackMode") && main.Contains("token, entry.Task.TrackMode"), "UI contract: selected and retried stem modes reach execution");
+        Check(main.Contains("syncingTrackMode") && main.Contains("RunAndRecordUtilityAsync(entry.Task)")
+            && main.Contains("RunAndRecordUtilityAsync(old, retry: true)") && main.Contains("token, job.TrackMode")
+            && main.Contains("taskQueue.RetryAsync(job, Execute)") && main.Contains("taskQueue.RunAsync(job, Execute)"),
+            "UI contract: selected and retried stem modes reach execution");
         Check(main.Contains("pid != previousPid"), "UI contract: failed reconnection only cleans up newly launched engines");
         File.WriteAllText(Path.Combine(root, "ready-script.js"), WorkbenchReadiness.DomScript("this-launch"));
         Console.WriteLine($"Functional regression checks passed: {count}. Fixtures: {root}");
