@@ -51,6 +51,14 @@ def policy_checks():
         try: mac.verify_version("uv", Path("fixture"), "0.12.2")
         except RuntimeError: pass
         else: raise AssertionError("Version prefix accepted")
+    with patch.object(mac.subprocess, "check_output", return_value="/brew/bin/sox:      SoX v\n"), patch.object(mac.ctypes, "CDLL") as load:
+        load.return_value.sox_version.return_value = b"14.4.2"
+        assert "libsox 14.4.2" in mac.verify_version("sox", Path("/brew/Cellar/sox/14.4.2_6/bin/sox"), "14.4.2")
+        load.assert_called_once_with("/brew/Cellar/sox/14.4.2_6/lib/libsox.dylib")
+        load.return_value.sox_version.return_value = b"14.4.1"
+        try: mac.verify_version("sox", Path("fixture"), "14.4.2")
+        except RuntimeError: pass
+        else: raise AssertionError("Wrong SoX library version accepted")
     root = Path(tempfile.mkdtemp(prefix="aurora-release-policy-"))
     output, licenses = root / "ca.pem", root / "licenses"
     package = root / "fixture.whl"

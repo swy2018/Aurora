@@ -1,4 +1,5 @@
 """Release-input gates; no installation, signing or global trust-store changes."""
+import ctypes
 import hashlib
 import json
 from pathlib import Path
@@ -27,6 +28,12 @@ def verify_architecture(path, architecture):
 def verify_version(name, path, expected):
     argument = "-version" if name in ("ffmpeg", "ffprobe") else "--version"
     first = subprocess.check_output([str(path), argument], text=True, timeout=30).splitlines()[0]
+    # Homebrew SoX 14.4.2_6 can print an empty CLI version. Read the same
+    # keg's versioned library API instead of trusting the directory name.
+    if name == "sox" and first.rstrip().endswith("SoX v"):
+        library = ctypes.CDLL(str(path.resolve().parent.parent / "lib/libsox.dylib"))
+        library.sox_version.restype = ctypes.c_char_p
+        first += " (libsox " + library.sox_version().decode("ascii") + ")"
     if not re.search(r"(?<![\d.])" + re.escape(expected) + r"(?![\d.])", first):
         raise RuntimeError(f"{name} differs from the accepted toolchain: expected {expected}, got {first}. Review and update the lock only after acceptance.")
     return first
