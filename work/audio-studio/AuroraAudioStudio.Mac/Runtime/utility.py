@@ -6,7 +6,7 @@ import math
 import os
 from pathlib import Path
 import subprocess
-import wave
+import wave as wave_file
 import sys
 import tempfile
 import time
@@ -75,7 +75,7 @@ def execute(root, model, source, output, language):
         audio = prepare_audio(model, source, tmp)
         decoded_seconds = None
         if model in ("roformer", "roformer-vocals", "demucs"):
-            with wave.open(str(audio), "rb") as pcm:
+            with wave_file.open(str(audio), "rb") as pcm:
                 decoded_seconds = pcm.getnframes() / pcm.getframerate()
         event("progress", stage="正在加载模型并处理", progress=0.1)
         if model.startswith("whisper-"):

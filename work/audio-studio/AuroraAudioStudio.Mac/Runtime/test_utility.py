@@ -41,6 +41,22 @@ class UtilityParityTests(unittest.TestCase):
                     self.assertEqual((audio.getframerate(), audio.getnchannels(), audio.getsampwidth()), (44100, 2, 2))
                     self.assertAlmostEqual(audio.getnframes() / audio.getframerate(), 0.1, delta=1 / 44100)
 
+    def test_separation_reads_wave_before_model_loading(self):
+        class LoadingReached(Exception):
+            pass
+
+        def progress(kind, **values):
+            if kind == "progress" and values.get("progress") == 0.1:
+                raise LoadingReached()
+
+        for model in ("roformer", "roformer-vocals", "demucs"):
+            current = self.root / "models" / model / "current"
+            current.mkdir(parents=True)
+            (current / "receipt.json").write_text("{}")
+            with self.subTest(model=model), patch.dict(utility.os.environ, {"AURORA_KEEP_TEST_FILES": "1"}), patch.object(utility, "event", side_effect=progress):
+                with self.assertRaises(LoadingReached):
+                    utility.execute(self.root, model, self.source, self.root / (model + "-output"), "en")
+
     def test_non_wave_preparation_matches_windows_rate_and_channels(self):
         source = self.root / "演奏.mp3"
         with patch.object(utility.subprocess, "run") as process:
